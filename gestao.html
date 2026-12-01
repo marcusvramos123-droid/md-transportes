@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>MD Gestão</title>
+<meta name="theme-color" content="#e6f1fa">
+
+<!-- App do dono: instalável no celular (Android e iPhone) -->
+<link rel="manifest" href="manifest-gestao.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/gestao-192.png">
+<link rel="apple-touch-icon" href="icons/gestao-apple-touch.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MD Gestão">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    colors: { navy: { 950: '#0f1722', 900: '#16202c', 800: '#243142', 700: '#334155' }, amber: { 400: '#4fa8e0', 500: '#1f74c0', 600: '#195f9e' }, mist: '#f3f6f9', sky: { 50: '#f2f8fd', 100: '#e6f1fa', 200: '#cfe4f4' }, md: { red: '#e41e2c', sky: '#55b0e3' } },
+    fontFamily: { sans: ['Montserrat', 'system-ui', 'sans-serif'], display: ['Cinzel', 'Georgia', 'serif'] } } } }
+</script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+  /*
+   VOICE   ferramenta de trabalho do dono: números primeiro, ação a um toque
+   IDEA    o quadro de pedidos do escritório da transportadora, no bolso
+   PICTURE os contadores e a fila de pedidos, que são a própria tela
+   COLOUR  claro: branco e azul-céu, azul da rosa-dos-ventos nas ações, vermelho do norte para o que espera resposta
+   TYPE    Cinzel nos títulos + Montserrat no texto
+  */
+  html, body { overscroll-behavior-y: none; }
+  body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  *, *::before, *::after { min-width: 0; }
+  .safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
+  .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
+  .field { width: 100%; font-size: 16px; padding: .75rem .9rem; border-radius: .8rem; border: 1.5px solid #d6dce8; background: #fff; color: #16202c; }
+  .field:focus { outline: none; border-color: #1f74c0; box-shadow: 0 0 0 4px rgba(31,116,192,.18); }
+  :focus-visible { outline: 3px solid #1f74c0; outline-offset: 2px; }
+  .tabbtn[aria-current="page"] { color: #195f9e; }
+  .tabbtn[aria-current="page"] .tabdot { opacity: 1; }
+  .chipf[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
+  .st[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
+  .b-nova { background: #fdecee; color: #b4141f; }
+  .b-andamento { background: #e6f1fa; color: #195f9e; }
+  .b-concluida { background: #e3f7ea; color: #15703a; }
+  .b-cancelada { background: #eef1f4; color: #5b6170; }
+  .screen { animation: entra .25s ease both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #toast { transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+  #toast.off { transform: translate(-50%, -140%); opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .screen { animation: none; } #toast { transition: none; } }
+  .press:active { transform: scale(.98); }
+</style>
+</head>
+
+<body class="bg-sky-200 font-sans text-navy-900 antialiased">
+<div class="relative mx-auto flex min-h-[100dvh] max-w-[520px] flex-col bg-mist shadow-2xl">
+
+  <!-- Aviso: falta configurar o Firebase -->
+  <section id="vSetup" class="hidden p-6 pt-16">
+    <img src="icons/logo-md.png" alt="MD Transportes" height="48" style="height:48px;width:auto">
+    <h1 class="mt-8 font-display text-2xl font-bold">Falta conectar o banco de dados</h1>
+    <p class="mt-2 text-slate-600">Preencha o arquivo <code class="rounded bg-white px-1.5">firebase-config.js</code> e publique de novo. O passo a passo está no LEIA-ME.</p>
+  </section>
+
+  <!-- Login -->
+  <section id="vLogin" class="hidden flex-1 bg-gradient-to-b from-sky-200 to-mist p-6 pt-16">
+    <img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="56" style="height:56px;width:auto">
+    <h1 class="mt-10 font-display text-[1.8rem] font-bold leading-tight">MD Gestão</h1>
+    <p class="mt-1 text-slate-600">Os pedidos dos seus clientes, na palma da mão.</p>
+    <form id="loginForm" class="mt-8 space-y-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <div><label for="email" class="mb-1.5 block text-sm font-semibold">E-mail</label><input id="email" type="email" class="field" autocomplete="username" required></div>
+      <div><label for="senha" class="mb-1.5 block text-sm font-semibold">Senha</label><input id="senha" type="password" class="field" autocomplete="current-password" required></div>
+      <p id="loginMsg" class="hidden rounded-lg px-3 py-2 text-sm" role="alert"></p>
+      <button class="press min-h-[50px] w-full rounded-xl bg-amber-500 font-bold text-white">Entrar</button>
+      <button type="button" id="btnReset" class="min-h-[40px] w-full text-sm font-semibold text-slate-500">Esqueci minha senha</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="vApp" class="hidden flex-1 flex-col">
+    <header class="safe-top sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pb-3 backdrop-blur">
+      <img src="icons/logo-compass.svg" alt="" class="h-9 w-auto">
+      <div class="flex-1 leading-tight"><p class="font-display text-lg font-bold">MD Gestão</p><p id="sinal" class="text-xs font-medium text-slate-500">Conectando…</p></div>
+      <button id="btnAlertas" class="relative grid h-11 w-11 place-items-center rounded-xl bg-sky-100 text-amber-500" aria-label="Alertas de novos pedidos">
+        <i data-lucide="bell" class="h-5 w-5"></i>
+        <span id="badge" class="absolute -right-1 -top-1 hidden min-w-[22px] rounded-full bg-md-red px-1.5 text-center text-xs font-bold leading-[22px] text-white"></span>
+      </button>
+    </header>
+    <main id="tela" class="flex-1 pb-28"></main>
+
+    <nav class="safe-bottom fixed bottom-0 left-1/2 z-40 w-full max-w-[520px] -translate-x-1/2 border-t border-slate-200 bg-white/95 backdrop-blur" aria-label="Navegação">
+      <div class="grid grid-cols-3 text-[11px] font-semibold text-slate-500">
+        <a href="#inicio" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="inicio"><i data-lucide="layout-dashboard" class="h-6 w-6"></i>Início<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
+        <a href="#pedidos" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="pedidos"><i data-lucide="inbox" class="h-6 w-6"></i>Pedidos<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
+        <a href="#ajustes" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="ajustes"><i data-lucide="settings" class="h-6 w-6"></i>Ajustes<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Aviso de novo pedido -->
+  <button id="toast" class="off fixed left-1/2 top-3 z-50 flex w-[calc(100%-24px)] max-w-[496px] -translate-x-1/2 items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-2xl ring-1 ring-slate-200">
+    <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-md-red text-white"><i data-lucide="bell-ring" class="h-5 w-5"></i></span>
+    <span class="flex-1"><span class="block text-xs font-bold text-md-red">Novo pedido</span><span id="toastTxt" class="block font-bold"></span><span id="toastSub" class="block text-sm text-slate-500"></span></span>
+  </button>
+</div>
+
+<script type="module">
+import { firebaseConfig } from './firebase-config.js';
+
+/* ---------------- utilidades ---------------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {} };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const show = v => ['vSetup', 'vLogin', 'vApp'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
+
+const STATUS = { nova: 'Aguardando', andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' };
+const SERVICOS = [['Coleta e Entrega', 'package-check'], ['Armazenamento', 'warehouse'], ['Carga e Descarga', 'forklift'], ['Mão de Obra', 'hard-hat'], ['Viagem/Frete', 'route']];
+const iconeServico = s => (SERVICOS.find(x => x[0] === s) || [0, 'clipboard-list'])[1];
+const protocolo = p => p.protocolo || ('MD-' + String(p.id).slice(-6).toUpperCase());
+const quando = p => p.createdAt?.toDate ? p.createdAt.toDate() : new Date();
+const relativo = d => {
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < 1) return 'agora'; if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60); if (h < 24) return `há ${h} h`;
+  if (h < 48) return 'ontem';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+};
+const soNum = s => String(s || '').replace(/\D/g, '');
+const waCliente = p => {
+  let n = soNum(p.contato); if (n.length < 10) return '';
+  if (!n.startsWith('55')) n = '55' + n;
+  return `https://wa.me/${n}?text=${encodeURIComponent(`Olá, ${p.nome}! Aqui é da MD Transportes, sobre a sua cotação ${protocolo(p)} de ${p.servico}.`)}`;
+};
+const badge = s => `<span class="b-${esc(s)} shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold">${STATUS[s] || esc(s)}</span>`;
+
+if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
+  show('vSetup');
+} else {
+  const V = '10.12.2';
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+  const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+  const { getFirestore, collection, query, orderBy, limit, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app), db = getFirestore(app);
+
+  let pedidos = [], conhecidos = null, parar = null, filtro = 'todos', busca = '', confirmar = null;
+  const rascunho = {};   // anotações digitadas e ainda não salvas, por pedido
+
+  /* ---------------- login ---------------- */
+  const msg = (t, ok) => { const e = $('loginMsg'); e.textContent = t; e.className = 'rounded-lg px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'); };
+  $('loginForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    try { await signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value); } catch (e) { msg('E-mail ou senha incorretos.'); }
+  });
+  $('btnReset').addEventListener('click', async () => {
+    const e = $('email').value.trim(); if (!e) return msg('Digite seu e-mail acima e toque de novo.');
+    try { await sendPasswordResetEmail(auth, e); msg('Enviamos um link para criar uma nova senha.', true); } catch (er) { msg('Não foi possível enviar. Confira o e-mail.'); }
+  });
+
+  onAuthStateChanged(auth, user => {
+    if (parar) { parar(); parar = null; }
+    if (!user) { show('vLogin'); return; }
+    show('vApp'); conhecidos = null; ouvir(); rota(); icons();
+  });
+
+  /* ---------------- pedidos em tempo real ---------------- */
+  function ouvir() {
+    $('sinal').textContent = 'Conectando…';
+    parar = onSnapshot(query(collection(db, 'cotacoes'), orderBy('createdAt', 'desc'), limit(400)), snap => {
+      pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const ids = new Set(pedidos.map(p => p.id));
+      if (conhecidos) {
+        const novos = pedidos.filter(p => !conhecidos.has(p.id));
+        if (novos.length) alertar(novos);
+      }
+      conhecidos = ids;
+      $('sinal').innerHTML = '<span class="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"></span>Ao vivo · recebendo pedidos';
+      atualizarBadge();
+      const ae = document.activeElement;
+      const digitando = ae && ae.id !== 'busca' && ae.closest?.('#tela') && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+      if (location.hash !== '#ajustes' && !digitando) rota(true);
+    }, err => {
+      $('sinal').textContent = err.code === 'permission-denied' ? 'Sem permissão: confira o e-mail nas regras do banco' : 'Sem conexão. Tentando de novo…';
+    });
+  }
+
+  function atualizarBadge() {
+    const n = pedidos.filter(p => p.status === 'nova').length;
+    $('badge').textContent = n; $('badge').classList.toggle('hidden', !n);
+    document.title = n ? `(${n}) MD Gestão` : 'MD Gestão';
+    try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch (e) {}
+  }
+
+  /* ---------------- alertas de novo pedido ---------------- */
+  let audio = null;
+  const alertasLigados = () => store.get('md_alertas', false);
+  function bip() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      [0, .18].forEach((t, i) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(audio.destination);
+        g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.25, audio.currentTime + t + .02);
+        g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .16);
+        o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .18);
+      });
+    } catch (e) {}
+  }
+  let toastTimer = null;
+  function alertar(novos) {
+    const p = novos[0];
+    $('toastTxt').textContent = `${p.servico} · ${p.nome}`;
+    $('toastSub').textContent = `${protocolo(p)}${novos.length > 1 ? ` e mais ${novos.length - 1}` : ''} · toque para abrir`;
+    $('toast').dataset.id = p.id;
+    $('toast').classList.remove('off');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('off'), 7000);
+    if (!alertasLigados()) return;
+    bip(); try { navigator.vibrate?.([200, 100, 200]); } catch (e) {}
+    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+      navigator.serviceWorker?.getRegistration().then(reg => reg?.showNotification(`Novo pedido · ${p.servico}`, {
+        body: `${p.nome} — ${protocolo(p)}`, tag: p.id, icon: 'icons/gestao-192.png', badge: 'icons/gestao-192.png', data: { url: `gestao.html#p-${p.id}` }
+      }));
+    }
+  }
+  $('toast').addEventListener('click', () => { $('toast').classList.add('off'); location.hash = 'p-' + $('toast').dataset.id; });
+  async function ligarAlertas() {
+    store.set('md_alertas', true); bip();
+    if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+    rota(true);
+  }
+  $('btnAlertas').addEventListener('click', () => { if (!alertasLigados()) { ligarAlertas(); return; } filtro = 'nova'; if (location.hash === '#pedidos') rota(true); else location.hash = 'pedidos'; });
+
+  /* ---------------- telas ---------------- */
+  const cardPedido = p => `
+    <a href="#p-${esc(p.id)}" class="press flex items-start gap-3 rounded-2xl bg-white p-4 ring-1 ${p.status === 'nova' ? 'ring-md-red/40' : 'ring-slate-200'}">
+      <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl ${p.status === 'nova' ? 'bg-md-red/10 text-md-red' : 'bg-sky-100 text-amber-500'}"><i data-lucide="${iconeServico(p.servico)}" class="h-5 w-5"></i></span>
+      <span class="flex-1">
+        <span class="flex items-start justify-between gap-2"><span class="font-bold leading-tight">${esc(p.nome)}</span>${badge(p.status)}</span>
+        <span class="mt-0.5 block text-sm text-slate-600">${esc(p.servico)}${p.origem || p.destino ? ' · ' + [p.origem, p.destino].filter(Boolean).map(esc).join(' → ') : ''}</span>
+        <span class="mt-1 block text-xs text-slate-500">${esc(protocolo(p))} · ${relativo(quando(p))} · ${p.fonte === 'app' ? 'App' : 'Site'}</span>
+      </span>
+    </a>`;
+
+  function telaInicio() {
+    const agora = new Date(), hoje = agora.toDateString();
+    const mes = p => quando(p).getMonth() === agora.getMonth() && quando(p).getFullYear() === agora.getFullYear();
+    const n = s => pedidos.filter(p => p.status === s).length;
+    const hojeN = pedidos.filter(p => quando(p).toDateString() === hoje).length;
+    const ult30 = pedidos.filter(p => Date.now() - quando(p) < 30 * 864e5);
+    const porServ = SERVICOS.map(([s, ic]) => [s, ic, ult30.filter(p => p.servico === s).length]);
+    const max = Math.max(1, ...porServ.map(x => x[2]));
+    const app = ult30.filter(p => p.fonte === 'app').length, site = ult30.length - app;
+    const pctApp = ult30.length ? Math.round(app / ult30.length * 100) : 0;
+    const aguardando = n('nova');
+    const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+    return `
+    <section class="bg-gradient-to-b from-sky-100 to-mist px-4 pb-2 pt-5">
+      <p class="text-sm font-semibold text-slate-500">${saud}!</p>
+      <h1 class="font-display text-[1.6rem] font-bold leading-tight">${aguardando ? `${aguardando} ${aguardando > 1 ? 'pedidos esperam' : 'pedido espera'} resposta` : 'Tudo respondido por aqui'}</h1>
+      ${!alertasLigados() ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
+        <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">Ativar alerta de novo pedido</span><span class="block text-sm text-white/85">Som, vibração e aviso na tela</span></span></button>` : ''}
+    </section>
+
+    <section class="grid grid-cols-2 gap-3 px-4 pt-3">
+      <a href="#pedidos" data-f="nova" class="press rounded-2xl bg-white p-4 ring-1 ${aguardando ? 'ring-md-red/40' : 'ring-slate-200'}"><p class="text-sm text-slate-500">Aguardando resposta</p><p class="mt-1 text-4xl font-extrabold ${aguardando ? 'text-md-red' : ''}">${aguardando}</p></a>
+      <a href="#pedidos" data-f="andamento" class="press rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Em andamento</p><p class="mt-1 text-4xl font-extrabold text-amber-600">${n('andamento')}</p></a>
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Recebidos hoje</p><p class="mt-1 text-4xl font-extrabold">${hojeN}</p></div>
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Concluídos no mês</p><p class="mt-1 text-4xl font-extrabold text-emerald-700">${pedidos.filter(p => p.status === 'concluida' && mes(p)).length}</p></div>
+    </section>
+
+    <section class="mx-4 mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+      <h2 class="font-bold">Pedidos por serviço</h2><p class="text-xs text-slate-500">Últimos 30 dias · ${ult30.length} no total</p>
+      <div class="mt-3 space-y-3">${porServ.map(([s, ic, c]) => `
+        <div><div class="flex items-center justify-between text-sm"><span class="flex items-center gap-2 font-semibold"><i data-lucide="${ic}" class="h-4 w-4 text-amber-500"></i>${esc(s)}</span><span class="font-bold tabular-nums">${c}</span></div>
+        <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-sky-100"><div class="h-full rounded-full bg-amber-500" style="width:${c / max * 100}%"></div></div></div>`).join('')}
+      </div>
+    </section>
+
+    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+      <h2 class="font-bold">De onde vêm os pedidos</h2>
+      <div class="mt-3 flex h-3 overflow-hidden rounded-full bg-sky-200"><div class="h-full bg-amber-500" style="width:${pctApp}%"></div></div>
+      <div class="mt-2 flex justify-between text-sm"><span><b class="tabular-nums">${app}</b> pelo aplicativo</span><span><b class="tabular-nums">${site}</b> pelo site</span></div>
+    </section>
+
+    <section class="mt-5 px-4">
+      <div class="mb-2 flex items-center justify-between"><h2 class="font-bold">Últimos pedidos</h2><a href="#pedidos" data-f="todos" class="min-h-[40px] py-2 text-sm font-semibold text-amber-600">Ver todos</a></div>
+      <div class="grid gap-2.5">${pedidos.slice(0, 5).map(cardPedido).join('') || vazio()}</div>
+    </section>`;
+  }
+  const vazio = () => `<div class="rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center text-slate-500"><i data-lucide="inbox" class="mx-auto h-9 w-9"></i><p class="mt-2 font-semibold">Nenhum pedido ainda</p><p class="text-sm">Quando um cliente pedir cotação pelo site ou pelo app, ele aparece aqui na hora.</p></div>`;
+
+  function telaPedidos() {
+    const conta = s => s === 'todos' ? pedidos.length : pedidos.filter(p => p.status === s).length;
+    const t = busca.toLowerCase();
+    const lista = pedidos.filter(p => (filtro === 'todos' || p.status === filtro) &&
+      (!t || [p.nome, p.servico, p.origem, p.destino, p.contato, protocolo(p), p.descricao].join(' ').toLowerCase().includes(t)));
+    return `
+    <section class="sticky top-[69px] z-20 bg-mist/95 px-4 pb-3 pt-4 backdrop-blur">
+      <input id="busca" type="search" class="field" placeholder="Buscar nome, protocolo, bairro…" value="${esc(busca)}" aria-label="Buscar pedidos">
+      <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+        ${[['todos', 'Todos'], ['nova', 'Aguardando'], ['andamento', 'Em andamento'], ['concluida', 'Concluídas'], ['cancelada', 'Canceladas']].map(([k, l]) =>
+          `<button class="chipf min-h-[40px] shrink-0 rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-filtro="${k}" aria-pressed="${filtro === k}">${l} <span class="tabular-nums opacity-70">${conta(k)}</span></button>`).join('')}
+      </div>
+    </section>
+    <div class="grid gap-2.5 px-4">${lista.map(cardPedido).join('') || (pedidos.length ? '<p class="rounded-2xl bg-white p-6 text-center text-slate-500 ring-1 ring-slate-200">Nada encontrado com esse filtro.</p>' : vazio())}</div>`;
+  }
+
+  function telaPedido(p) {
+    if (!p) return `<div class="p-6 text-center text-slate-500">Pedido não encontrado. <a href="#pedidos" class="font-semibold text-amber-600">Voltar</a></div>`;
+    const wa = waCliente(p);
+    const det = p.detalhes && Object.keys(p.detalhes).length ? Object.entries(p.detalhes) : [['Origem', p.origem], ['Destino', p.destino]].filter(x => x[1]);
+    const obs = p.detalhes && p.descricao?.includes('\n\n') ? p.descricao.split('\n\n')[0] : (!p.detalhes ? p.descricao : '');
+    return `
+    <div class="flex items-center gap-2 px-2 pt-2"><a href="#pedidos" class="grid h-11 w-11 place-items-center rounded-xl hover:bg-white" aria-label="Voltar"><i data-lucide="chevron-left" class="h-6 w-6"></i></a><p class="font-semibold text-slate-500">${esc(protocolo(p))}</p></div>
+    <section class="px-4">
+      <div class="flex items-start justify-between gap-3"><h1 class="font-display text-[1.5rem] font-bold leading-tight">${esc(p.nome)}</h1>${badge(p.status)}</div>
+      <p class="mt-1 text-sm text-slate-500">${quando(p).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · pelo ${p.fonte === 'app' ? 'aplicativo' : 'site'}</p>
+
+      <div class="mt-4 grid grid-cols-3 gap-2">
+        ${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener" class="press flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#25D366] text-sm font-bold text-white"><i data-lucide="message-circle" class="h-5 w-5"></i>WhatsApp</a>` : `<span class="flex min-h-[64px] flex-col items-center justify-center rounded-2xl bg-white text-center text-xs text-slate-400 ring-1 ring-slate-200">Sem número</span>`}
+        ${soNum(p.contato).length >= 10 ? `<a href="tel:+55${soNum(p.contato).replace(/^55/, '')}" class="press flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl bg-white text-sm font-bold ring-1 ring-slate-200"><i data-lucide="phone" class="h-5 w-5 text-amber-500"></i>Ligar</a>` : `<span class="rounded-2xl bg-white ring-1 ring-slate-200"></span>`}
+        ${p.email ? `<a href="mailto:${esc(p.email)}?subject=${encodeURIComponent('Cotação ' + protocolo(p) + ' - MD Transportes')}" class="press flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl bg-white text-sm font-bold ring-1 ring-slate-200"><i data-lucide="mail" class="h-5 w-5 text-amber-500"></i>E-mail</a>` : `<span class="rounded-2xl bg-white ring-1 ring-slate-200"></span>`}
+      </div>
+
+      <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <p class="flex items-center gap-2 font-bold"><i data-lucide="${iconeServico(p.servico)}" class="h-5 w-5 text-amber-500"></i>${esc(p.servico)}</p>
+        <dl class="mt-2 divide-y divide-slate-100">${det.map(([k, v]) => `<div class="flex justify-between gap-4 py-2 text-sm"><dt class="text-slate-500">${esc(k)}</dt><dd class="text-right font-semibold">${esc(v)}</dd></div>`).join('')}</dl>
+        ${obs ? `<p class="mt-2 whitespace-pre-line rounded-xl bg-sky-50 p-3 text-sm"><span class="font-semibold">Observações:</span> ${esc(obs)}</p>` : ''}
+        <p class="mt-3 text-sm"><span class="text-slate-500">Contato:</span> <b class="whitespace-nowrap">${esc(p.contato || '—')}</b>${p.email ? ` · <span class="break-all">${esc(p.email)}</span>` : ''}</p>
+      </div>
+
+      <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <p class="font-bold">Status</p>
+        <div class="mt-2 grid grid-cols-2 gap-2">${Object.entries(STATUS).map(([k, l]) => `<button class="st min-h-[46px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}">${l}</button>`).join('')}</div>
+        <label for="notas" class="mt-4 block font-bold">Anotações internas</label>
+        <textarea id="notas" rows="3" maxlength="2000" class="field mt-2 text-sm" placeholder="Valor passado, data combinada, placa do caminhão…">${esc(rascunho[p.id] ?? p.notas ?? '')}</textarea>
+        <div class="mt-2 flex items-center gap-3"><button id="salvarNotas" class="press min-h-[46px] rounded-xl bg-amber-500 px-5 text-sm font-bold text-white">Salvar anotação</button><span id="notaMsg" class="text-sm font-semibold text-emerald-700" role="status"></span></div>
+      </div>
+
+      <button id="excluir" class="mt-4 min-h-[48px] w-full rounded-xl text-sm font-semibold ${confirmar === p.id ? 'bg-red-600 text-white' : 'text-red-600 ring-1 ring-red-200'}">${confirmar === p.id ? 'Toque de novo para excluir de vez' : 'Excluir pedido'}</button>
+      <p id="erroAcao" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+    </section>`;
+  }
+
+  const CAMPOS = [['whatsapp', 'WhatsApp (só números, com 55)'], ['telefone', 'Telefone como aparece'], ['email', 'E-mail de contato'], ['endereco', 'Endereço'], ['cidade', 'Cidade / CEP'], ['horario1', 'Horário (linha principal)'], ['horario2', 'Horário (linha extra)']];
+  const SVC_PADRAO = [
+    { t: 'Coletas e Entregas', d: 'Transporte ágil e pontual de mercadorias e encomendas em Manaus e região.' },
+    { t: 'Armazenamento', d: 'Espaço estruturado e seguro para guarda e organização temporária ou contínua de cargas.' },
+    { t: 'Carga e Descarga', d: 'Operação eficiente com equipe preparada para movimentação cuidadosa de mercadorias.' },
+    { t: 'Serviços de Mão de Obra', d: 'Apoio operacional qualificado para demandas logísticas, galpões e eventos.' },
+    { t: 'Transporte e Viagens', d: 'Fretes dedicados e viagens sob demanda com conforto, planejamento e segurança.' }];
+  function telaAjustes() {
+    const perm = 'Notification' in window ? Notification.permission : 'indisponível';
+    return `
+    <section class="space-y-4 p-4">
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <p class="font-bold">Alertas de novo pedido</p>
+        <p class="mt-1 text-sm text-slate-600">${alertasLigados() ? 'Ligados: som, vibração e aviso enquanto o MD Gestão estiver aberto.' : 'Desligados.'}${perm === 'granted' ? ' Notificações do celular permitidas.' : perm === 'denied' ? ' As notificações estão bloqueadas nas configurações do celular.' : ''}</p>
+        <div class="mt-3 flex gap-2">
+          ${alertasLigados() ? `<button id="testarAlerta" class="min-h-[44px] rounded-xl bg-sky-100 px-4 text-sm font-semibold text-amber-600">Testar som</button><button id="desligarAlertas" class="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-500 ring-1 ring-slate-300">Desligar</button>`
+            : `<button id="btnLigarAlertas" class="min-h-[44px] rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Ativar alertas</button>`}
+        </div>
+      </div>
+
+      <form id="formCfg" class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <p class="font-bold">Informações do site e do app</p>
+        <p class="mt-1 text-sm text-slate-600">O que você salvar aqui muda no site e no app dos clientes na hora.</p>
+        <div id="cfgCampos" class="mt-3 space-y-3"><p class="text-sm text-slate-400">Carregando…</p></div>
+        <div class="mt-4 flex flex-wrap items-center gap-3"><button class="press min-h-[48px] rounded-xl bg-amber-500 px-5 font-bold text-white">Salvar</button><span id="cfgMsg" class="text-sm font-semibold" role="status"></span></div>
+      </form>
+
+      <div class="rounded-2xl bg-white p-4 text-sm ring-1 ring-slate-200">
+        <p><span class="text-slate-500">Conectado como</span> <b class="break-all">${esc(auth.currentUser?.email || '')}</b></p>
+        <a href="admin.html" class="mt-3 flex min-h-[44px] items-center gap-2 font-semibold text-amber-600"><i data-lucide="monitor" class="h-4 w-4"></i>Abrir o painel no computador</a>
+        <button id="sair" class="mt-2 min-h-[44px] w-full rounded-xl font-semibold text-red-600 ring-1 ring-red-200">Sair</button>
+      </div>
+    </section>`;
+  }
+  async function carregarCfg() {
+    let cfg = { whatsapp: '5592995230399', telefone: '(92) 99523-0399', email: '', endereco: 'Avenida do Futuro, 1061 - Tarumã', cidade: 'Manaus/AM · CEP 69041-005', horario1: 'Seg a Sex: 08h às 18h', horario2: 'Sábados com hora marcada · Domingo fechado' };
+    try { const s = await getDoc(doc(db, 'config', 'site')); if (s.exists()) cfg = { ...cfg, ...s.data() }; } catch (e) {}
+    const svcs = Array.isArray(cfg.servicos) && cfg.servicos.length === 5 ? cfg.servicos : SVC_PADRAO;
+    const el = $('cfgCampos'); if (!el) return;
+    el.innerHTML = CAMPOS.map(([k, l]) => `<div><label for="c_${k}" class="mb-1 block text-sm font-semibold">${l}</label><input id="c_${k}" class="field" value="${esc(cfg[k] || '')}"></div>`).join('') +
+      '<p class="pt-2 font-semibold">Textos dos serviços</p>' +
+      svcs.map((s, i) => `<div class="space-y-2 rounded-xl bg-sky-50 p-3"><input class="field svcT" value="${esc(s.t)}" aria-label="Título do serviço ${i + 1}"><textarea class="field svcD text-sm" rows="2" aria-label="Descrição do serviço ${i + 1}">${esc(s.d)}</textarea></div>`).join('');
+  }
+
+  /* ---------------- navegação ---------------- */
+  function rota(silencioso) {
+    const r = location.hash.slice(1) || 'inicio';
+    let html, aba = 'inicio';
+    if (r.startsWith('p-')) { html = telaPedido(pedidos.find(p => p.id === r.slice(2))); aba = 'pedidos'; }
+    else if (r === 'pedidos') { html = telaPedidos(); aba = 'pedidos'; }
+    else if (r === 'ajustes') { html = telaAjustes(); aba = 'ajustes'; }
+    else html = telaInicio();
+    const foco = document.activeElement?.id === 'busca' ? $('busca').selectionStart : null;
+    $('tela').innerHTML = `<div class="${silencioso ? '' : 'screen'}">${html}</div>`;
+    document.querySelectorAll('.tabbtn').forEach(t => t.dataset.tab === aba ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'));
+    if (r === 'ajustes') carregarCfg();
+    if (foco !== null && $('busca')) { $('busca').focus(); $('busca').setSelectionRange(foco, foco); }
+    icons();
+    if (!silencioso) window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', () => { confirmar = null; rota(); });
+
+  /* ---------------- ações (delegação) ---------------- */
+  document.addEventListener('click', async ev => {
+    const t = ev.target;
+    const f = t.closest('[data-f]'); if (f) filtro = f.dataset.f;
+    const fb = t.closest('[data-filtro]'); if (fb) { filtro = fb.dataset.filtro; rota(true); return; }
+    if (t.closest('#btnLigarAlertas')) return ligarAlertas();
+    if (t.closest('#testarAlerta')) return bip();
+    if (t.closest('#desligarAlertas')) { store.set('md_alertas', false); return rota(true); }
+    if (t.closest('#sair')) return signOut(auth);
+    const id = location.hash.startsWith('#p-') ? location.hash.slice(3) : null;
+    const erro = e => { const el = $('erroAcao'); if (el) { el.textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); el.classList.remove('hidden'); } };
+    const st = t.closest('[data-status]');
+    if (st && id) { try { await updateDoc(doc(db, 'cotacoes', id), { status: st.dataset.status }); } catch (e) { erro(e); } return; }
+    if (t.closest('#salvarNotas') && id) {
+      try { await updateDoc(doc(db, 'cotacoes', id), { notas: $('notas').value }); delete rascunho[id]; $('notaMsg').textContent = 'Salvo ✓'; } catch (e) { erro(e); } return;
+    }
+    if (t.closest('#excluir') && id) {
+      if (confirmar !== id) { confirmar = id; rota(true); setTimeout(() => { if (confirmar === id) { confirmar = null; rota(true); } }, 5000); return; }
+      try { await deleteDoc(doc(db, 'cotacoes', id)); confirmar = null; location.hash = 'pedidos'; } catch (e) { erro(e); }
+    }
+  });
+  document.addEventListener('input', ev => {
+    if (ev.target.id === 'busca') { busca = ev.target.value; rota(true); }
+    if (ev.target.id === 'notas' && location.hash.startsWith('#p-')) rascunho[location.hash.slice(3)] = ev.target.value;
+  });
+  document.addEventListener('submit', async ev => {
+    if (ev.target.id !== 'formCfg') return;
+    ev.preventDefault();
+    const dados = {}; CAMPOS.forEach(([k]) => { dados[k] = $('c_' + k).value.trim(); });
+    dados.whatsapp = dados.whatsapp.replace(/\D/g, '');
+    const ts = [...document.querySelectorAll('.svcT')], ds = [...document.querySelectorAll('.svcD')];
+    dados.servicos = ts.map((x, i) => ({ t: x.value.trim(), d: ds[i].value.trim() }));
+    const m = $('cfgMsg');
+    try { await setDoc(doc(db, 'config', 'site'), dados); m.textContent = 'Salvo! Já aparece no site e no app.'; m.className = 'text-sm font-semibold text-emerald-700'; }
+    catch (e) { m.textContent = 'Erro ao salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); m.className = 'text-sm font-semibold text-red-700'; }
+  });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+icons();
+</script>
+</body>
+</html>

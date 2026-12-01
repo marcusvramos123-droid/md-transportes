@@ -1,0 +1,57 @@
+rules_version = '2';
+
+// =====================================================================
+//  REGRAS DE SEGURANÇA — MD Transportes
+//  1) Troque SEU-EMAIL@gmail.com pelo e-mail do usuário administrador
+//     (o mesmo que você vai criar em Authentication).
+//  2) Cole este arquivo inteiro em: Firestore Database → Regras → Publicar.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Quem pode ver e gerenciar tudo (pode colocar mais de um e-mail)
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['SEU-EMAIL@gmail.com'];
+    }
+
+    function texto(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    // ---------- Cotações enviadas pelo site ----------
+    match /cotacoes/{id} {
+      // Qualquer visitante pode CRIAR uma cotação, só com os campos certos
+      // (o site envia os campos básicos; o app envia também e-mail e detalhes do serviço)
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['protocolo','nome','contato','email','servico','origem','destino','descricao','detalhes','status','fonte','createdAt'])
+                    && texto(request.resource.data.nome, 1, 120)
+                    && texto(request.resource.data.contato, 0, 30)
+                    && request.resource.data.servico in
+                         ['Coleta e Entrega','Armazenamento','Carga e Descarga','Mão de Obra','Viagem/Frete']
+                    && texto(request.resource.data.origem, 0, 120)
+                    && texto(request.resource.data.destino, 0, 120)
+                    && texto(request.resource.data.descricao, 1, 2000)
+                    && texto(request.resource.data.get('protocolo', ''), 0, 12)
+                    && texto(request.resource.data.get('email', ''), 0, 120)
+                    && request.resource.data.get('detalhes', {}) is map
+                    && request.resource.data.get('detalhes', {}).size() <= 15
+                    && request.resource.data.status == 'nova'
+                    && request.resource.data.fonte in ['site', 'app']
+                    && request.resource.data.createdAt == request.time;
+
+      // Só o administrador pode ler, mudar status/anotações e excluir
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','notas'])
+                    && request.resource.data.status in ['nova','andamento','concluida','cancelada']
+                    && (!('notas' in request.resource.data) || texto(request.resource.data.notas, 0, 2000));
+    }
+
+    // ---------- Informações do site (telefone, horários, serviços) ----------
+    match /config/{doc} {
+      allow read: if true;        // o site precisa ler
+      allow write: if isAdmin();  // só você edita
+    }
+  }
+}

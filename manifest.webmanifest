@@ -1,0 +1,54 @@
+{
+  "id": "/app.html",
+  "name": "MD Transportes",
+  "short_name": "MD Transportes",
+  "description": "Coletas e entregas, armazenamento, carga e descarga, mão de obra e viagens em Manaus/AM. Faça sua cotação pelo app.",
+  "lang": "pt-BR",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#e6f1fa",
+  "categories": [
+    "business",
+    "travel",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Fazer cotação",
+      "url": "/app.html#servicos",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Falar no WhatsApp",
+      "url": "https://wa.me/5592995230399"
+    }
+  ]
+}

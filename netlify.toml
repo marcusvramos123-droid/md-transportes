@@ -1,0 +1,19 @@
+# Configuração da Netlify: site estático, publicado direto da raiz do repositório.
+[build]
+  publish = "."
+  command = ""
+
+# O service worker e a configuração do Firebase nunca ficam presos em cache:
+# assim os celulares recebem as atualizações do site e dos apps logo.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/firebase-config.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/*.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#e6f1fa">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MD Transportes | Manaus</title>
+<meta name="description" content="MD Transportes: coletas e entregas, armazenamento, carga e descarga, mão de obra e viagens em Manaus/AM e região. Cotação rápida pelo WhatsApp (92) 99523-0399.">
+
+<!-- Fonte: Montserrat -->
+<link rel="icon" type="image/svg+xml" href="icons/logo-compass.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Tailwind CSS via CDN + paleta da marca -->
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          navy: { 950: '#0f1722', 900: '#16202c', 800: '#243142', 700: '#334155' },
+          amber: { 400: '#4fa8e0', 500: '#1f74c0', 600: '#195f9e' },
+          mist: '#f3f6f9', sky: { 50: '#f2f8fd', 100: '#e6f1fa', 200: '#cfe4f4' }, md: { red: '#e41e2c', sky: '#55b0e3' }
+        },
+        fontFamily: { sans: ['Montserrat', 'system-ui', 'sans-serif'], display: ['Cinzel', 'Georgia', 'serif'] }
+      }
+    }
+  }
+</script>
+
+<!-- Lucide Icons -->
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+<style>
+  /*
+   VOICE   corporativo, direto, confiável — fala com empresas e pessoas físicas de Manaus
+   IDEA    o pátio da transportadora ao amanhecer: caminhão pronto para sair, galpão aberto
+   PICTURE ilustração SVG do caminhão MD diante do galpão e do rio Negro
+   COLOUR  claro: branco e azul-céu, azul da rosa-dos-ventos nas ações, vermelho do norte nos acentos, tinta grafite no texto
+   TYPE    Cinzel (como o letreiro da logo) nos títulos + Montserrat (como "Conectando destinos") no texto
+  */
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  body { overflow-x: clip; }
+  *, *::before, *::after { min-width: 0; }
+
+  /* Animação de entrada suave (desligada para quem prefere menos movimento) */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @keyframes roll { from { transform: translateX(-14px); } to { transform: translateX(0); } }
+  .truck { animation: roll 1.4s cubic-bezier(.2,.8,.2,1) both; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .truck { animation: none; }
+  }
+
+  /* Header muda de fundo ao rolar */
+  #header { background: rgba(255,255,255,.82); backdrop-filter: blur(10px); }
+  #header.scrolled { background: rgba(255,255,255,.97); box-shadow: 0 6px 24px rgba(22,32,44,.08); }
+
+  /* Cards de serviço */
+  .svc { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  .svc:hover, .svc:focus-within { transform: translateY(-4px); box-shadow: 0 18px 40px -18px rgba(0,0,0,.35); border-color: #1f74c0; }
+  .svc:hover .svc-ico { background: #1f74c0; color: #fff; }
+
+  /* Campos do formulário */
+  .field { width: 100%; font-size: 16px; padding: .8rem 1rem; border-radius: .75rem; border: 1.5px solid #d6dce8; background: #fff; color: #0c1016; }
+  .field:focus { outline: none; border-color: #1f74c0; box-shadow: 0 0 0 4px rgba(31,116,192,.2); }
+  :focus-visible { outline: 3px solid #1f74c0; outline-offset: 2px; }
+</style>
+</head>
+
+<body class="font-sans bg-white text-navy-900 antialiased">
+
+<!-- ===================== HEADER (navegação fixa) ===================== -->
+<header id="header" class="fixed inset-x-0 top-0 z-50 transition-all duration-300">
+  <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <a href="#inicio" class="flex items-center" aria-label="MD Transportes — início">
+      <img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="44" style="height:44px;width:auto" class="h-11 sm:h-12 w-auto">
+    </a>
+
+    <nav class="hidden items-center gap-7 text-sm font-semibold text-slate-700 lg:flex" aria-label="Principal">
+      <a href="#inicio" class="hover:text-amber-500">Início</a>
+      <a href="#servicos" class="hover:text-amber-500">Serviços</a>
+      <a href="#diferenciais" class="hover:text-amber-500">Diferenciais</a>
+      <a href="#sobre" class="hover:text-amber-500">Sobre Nós</a>
+      <a href="#contato" class="hover:text-amber-500">Contato</a>
+    </nav>
+
+    <div class="flex items-center gap-2">
+      <a href="https://wa.me/5592995230399?text=Ol%C3%A1%2C%20MD%20Transportes!%20Gostaria%20de%20uma%20cota%C3%A7%C3%A3o." target="_blank" rel="noopener"
+         class="hidden min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white hover:bg-amber-600 sm:inline-flex">
+        <i data-lucide="message-circle" class="h-4 w-4"></i> Cotação no WhatsApp
+      </a>
+      <button id="menuBtn" class="grid h-11 w-11 place-items-center rounded-xl text-navy-900 hover:bg-slate-100 lg:hidden" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobileNav">
+        <i data-lucide="menu" class="h-6 w-6"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Menu mobile -->
+  <nav id="mobileNav" class="hidden border-t border-slate-200 bg-white px-4 pb-5 lg:hidden" aria-label="Menu mobile">
+    <div class="flex flex-col py-2 text-base font-semibold text-navy-900">
+      <a href="#inicio" class="py-3">Início</a>
+      <a href="#servicos" class="py-3">Serviços</a>
+      <a href="#diferenciais" class="py-3">Diferenciais</a>
+      <a href="#sobre" class="py-3">Sobre Nós</a>
+      <a href="#contato" class="py-3">Contato</a>
+    </div>
+    <a href="https://wa.me/5592995230399" target="_blank" rel="noopener" class="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 font-bold text-white">
+      <i data-lucide="message-circle" class="h-5 w-5"></i> Cotação no WhatsApp
+    </a>
+  </nav>
+</header>
+
+<main>
+<!-- ===================== HERO ===================== -->
+<section id="inicio" class="relative overflow-hidden bg-gradient-to-b from-sky-100 via-sky-50 to-white pt-28 text-navy-900 sm:pt-32">
+  <!-- Fundo: gradiente + textura de faixas de estrada.
+       Para usar uma foto real (ex.: Unsplash ou foto da frota), adicione ao style abaixo:
+       background-image: linear-gradient(rgba(5,7,10,.85),rgba(5,7,10,.85)), url('SUA-FOTO.jpg'); background-size: cover; -->
+  <div class="pointer-events-none absolute inset-0" style="background:radial-gradient(1000px 520px at 85% 0%, rgba(68,152,204,.18), transparent 60%), radial-gradient(700px 360px at 0% 100%, rgba(228,30,44,.05), transparent 60%);"></div>
+
+  <div class="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pb-16 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-24">
+    <div class="reveal">
+      <span class="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-600 shadow-sm sm:text-sm">
+        <i data-lucide="map-pin" class="h-4 w-4"></i> Atuação em Manaus/AM e Região • Desde 2022
+      </span>
+      <h1 class="mt-5 font-display text-[1.95rem] font-bold leading-[1.15] sm:text-[2.6rem] lg:text-[3rem]" style="text-wrap:balance">
+        Soluções completas em Transporte, Armazenamento e Logística.
+      </h1>
+      <p class="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
+        Coletas e entregas ágeis, carga e descarga com equipe especializada e guarda segura de mercadorias. Atendimento direto, com hora marcada e total cuidado com a sua carga.
+      </p>
+      <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+        <a href="#contato" class="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 font-bold text-white shadow-lg shadow-amber-500/20 hover:bg-amber-600">
+          <i data-lucide="clipboard-list" class="h-5 w-5"></i> Solicitar Orçamento Agora
+        </a>
+        <a href="#servicos" class="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 font-semibold text-navy-900 hover:bg-sky-50">
+          Conhecer Nossos Serviços <i data-lucide="arrow-down" class="h-4 w-4"></i>
+        </a>
+      </div>
+      <ul class="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
+        <li class="flex items-center gap-2"><i data-lucide="shield-check" class="h-4 w-4 text-amber-500"></i> Carga segura</li>
+        <li class="flex items-center gap-2"><i data-lucide="clock" class="h-4 w-4 text-amber-500"></i> <span data-cfg="horario1">Seg a Sex: 08h às 18h</span></li>
+        <li class="flex items-center gap-2"><i data-lucide="badge-check" class="h-4 w-4 text-amber-500"></i> CNPJ 46.256.669/0001-40</li>
+      </ul>
+    </div>
+
+    <!-- Ilustração: caminhão MD diante do galpão, ao amanhecer em Manaus -->
+    <div class="reveal relative">
+      <svg viewBox="0 0 600 440" class="h-auto w-full drop-shadow-2xl" role="img" aria-label="Ilustração de caminhão da MD Transportes em frente ao galpão de armazenamento">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0f0"/><stop offset="1" stop-color="#e9f5fd"/></linearGradient>
+          <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9edf4"/><stop offset="1" stop-color="#c7cfdd"/></linearGradient>
+          <linearGradient id="box" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe4ee"/></linearGradient>
+          <linearGradient id="cab" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4fa8e0"/><stop offset="1" stop-color="#195f9e"/></linearGradient>
+          <clipPath id="frame"><rect x="0" y="0" width="600" height="440" rx="28"/></clipPath>
+        </defs>
+        <g clip-path="url(#frame)">
+          <rect width="600" height="440" fill="url(#sky)"/>
+          <circle cx="470" cy="150" r="52" fill="#fff3c4" opacity=".9"/>
+          <!-- floresta / horizonte -->
+          <path d="M0 250 Q60 215 120 238 T240 232 T360 228 T480 236 T600 222 V300 H0Z" fill="#2f6b4f" opacity=".85"/>
+          <!-- rio -->
+          <rect y="262" width="600" height="26" fill="#4498cc" opacity=".45"/>
+          <!-- galpão -->
+          <path d="M40 300 V170 L170 120 L300 170 V300Z" fill="url(#wall)"/>
+          <path d="M30 172 L170 112 L310 172" fill="none" stroke="#3b4b5e" stroke-width="10" stroke-linejoin="round"/>
+          <rect x="95" y="200" width="150" height="100" rx="4" fill="#3b4b5e"/>
+          <g stroke="#1e2632" stroke-width="3"><line x1="95" y1="220" x2="245" y2="220"/><line x1="95" y1="240" x2="245" y2="240"/><line x1="95" y1="260" x2="245" y2="260"/><line x1="95" y1="280" x2="245" y2="280"/></g>
+          <!-- caixas / pallets -->
+          <rect x="112" y="262" width="34" height="34" fill="#c98a3f"/><rect x="150" y="262" width="34" height="34" fill="#b37632"/><rect x="131" y="230" width="34" height="32" fill="#d89a4c"/>
+          <!-- pátio -->
+          <rect y="300" width="600" height="140" fill="#8796a8"/>
+          <g fill="#1f74c0" opacity=".8"><rect x="20" y="380" width="60" height="7" rx="3"/><rect x="140" y="380" width="60" height="7" rx="3"/><rect x="260" y="380" width="60" height="7" rx="3"/><rect x="380" y="380" width="60" height="7" rx="3"/><rect x="500" y="380" width="60" height="7" rx="3"/></g>
+          <!-- caminhão -->
+          <g class="truck">
+            <ellipse cx="400" cy="358" rx="190" ry="12" fill="#000" opacity=".3"/>
+            <rect x="230" y="200" width="250" height="140" rx="8" fill="url(#box)" stroke="#d3dbe5" stroke-width="2"/>
+            <rect x="230" y="200" width="250" height="16" rx="6" fill="#1f74c0"/>
+            <image href="icons/logo-md.png" x="242" y="236" width="226" height="70"/>
+            <path d="M480 232 H540 L580 282 V340 H480Z" fill="url(#cab)"/>
+            <path d="M494 244 H534 L564 282 H494Z" fill="#0c1016" opacity=".85"/>
+            <path d="M500 250 H530 L548 274 H500Z" fill="#8fb4ff" opacity=".35"/>
+            <rect x="570" y="312" width="16" height="10" rx="3" fill="#fff6d6"/>
+            <rect x="476" y="330" width="112" height="12" rx="4" fill="#05070a"/>
+            <g><circle cx="290" cy="345" r="24" fill="#05070a"/><circle cx="290" cy="345" r="10" fill="#c7cfdd"/></g>
+            <g><circle cx="350" cy="345" r="24" fill="#05070a"/><circle cx="350" cy="345" r="10" fill="#c7cfdd"/></g>
+            <g><circle cx="535" cy="345" r="24" fill="#05070a"/><circle cx="535" cy="345" r="10" fill="#c7cfdd"/></g>
+          </g>
+        </g>
+      </svg>
+      <!-- Selo flutuante -->
+      <div class="absolute -bottom-5 left-4 flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-navy-900 shadow-xl sm:left-8">
+        <span class="grid h-11 w-11 place-items-center rounded-xl bg-sky-100 text-amber-500"><i data-lucide="calendar-check" class="h-5 w-5"></i></span>
+        <span class="leading-tight"><span class="block text-xs font-medium text-slate-500">Atendimento</span><span class="block font-bold">Com hora marcada</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SERVIÇOS ===================== -->
+<section id="servicos" class="bg-mist px-4 py-20 sm:px-6 lg:py-28">
+  <div class="mx-auto max-w-7xl">
+    <div class="reveal mx-auto max-w-2xl text-center">
+      <p class="font-semibold text-md-red">Nossos Serviços</p>
+      <h2 class="mt-2 font-display text-3xl font-bold sm:text-4xl" style="text-wrap:balance">Do transporte à mão de obra, tudo em um só parceiro.</h2>
+      <p class="mt-4 text-slate-600">Soluções integradas para empresas e pessoas físicas em Manaus e região. Escolha o serviço e peça sua cotação direto no WhatsApp.</p>
+    </div>
+    <div id="svcGrid" class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-6"></div>
+  </div>
+</section>
+
+<!-- ===================== DIFERENCIAIS & NÚMEROS ===================== -->
+<section id="diferenciais" class="bg-sky-100 px-4 py-20 text-navy-900 sm:px-6 lg:py-28">
+  <div class="mx-auto max-w-7xl">
+    <div class="reveal mx-auto max-w-2xl text-center">
+      <p class="font-semibold text-md-red">Diferenciais</p>
+      <h2 class="mt-2 font-display text-3xl font-bold sm:text-4xl" style="text-wrap:balance">Por que escolher a MD Transportes?</h2>
+    </div>
+
+    <!-- Números -->
+    <div class="mt-12 grid gap-5 md:grid-cols-3">
+      <div class="reveal rounded-2xl bg-white p-7 text-center shadow-sm ring-1 ring-sky-200">
+        <p class="text-5xl font-extrabold text-amber-500">+4 anos</p>
+        <p class="mt-2 text-lg font-bold">de mercado</p>
+        <p class="mt-1 text-sm text-slate-600">Atuando desde maio de 2022 em Manaus e região.</p>
+      </div>
+      <div class="reveal rounded-2xl bg-white p-7 text-center shadow-sm ring-1 ring-sky-200">
+        <p class="text-5xl font-extrabold text-amber-500">R$ 1 mi</p>
+        <p class="mt-2 text-lg font-bold">de Capital Social</p>
+        <p class="mt-1 text-sm text-slate-600">Garantia de solidez operacional para sua operação.</p>
+      </div>
+      <div class="reveal rounded-2xl bg-white p-7 text-center shadow-sm ring-1 ring-sky-200">
+        <p class="text-5xl font-extrabold text-amber-500">Sob medida</p>
+        <p class="mt-2 text-lg font-bold">Atendimento personalizado</p>
+        <p class="mt-1 text-sm text-slate-600">Hora marcada e suporte ágil de segunda a sábado.</p>
+      </div>
+    </div>
+
+    <!-- Diferenciais com ícones -->
+    <div id="difGrid" class="mt-12 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4"></div>
+  </div>
+</section>
+
+<!-- ===================== SOBRE ===================== -->
+<section id="sobre" class="px-4 py-20 sm:px-6 lg:py-28">
+  <div class="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
+    <div class="reveal order-2 lg:order-1">
+      <p class="font-semibold text-md-red">Sobre Nós</p>
+      <h2 class="mt-2 font-display text-3xl font-bold sm:text-4xl" style="text-wrap:balance">Logística feita em Manaus, para Manaus.</h2>
+      <div class="mt-5 space-y-4 text-slate-600">
+        <p>A <strong class="text-navy-900">MD Transportes</strong> (razão social M. A. D. da R. Junior) nasceu em maio de 2022 para simplificar a logística de empresas e pessoas físicas na capital amazonense e região.</p>
+        <p>Localizada estrategicamente no bairro <strong class="text-navy-900">Tarumã</strong>, oferecemos soluções integradas que vão do transporte e armazenamento até o suporte de mão de obra operacional — tudo com um único contato e atendimento direto, sem burocracia.</p>
+        <p>Nosso compromisso é tratar cada carga como se fosse nossa: planejamento, pontualidade e cuidado em cada etapa.</p>
+      </div>
+      <dl class="mt-8 grid grid-cols-2 gap-4 text-sm">
+        <div class="rounded-xl bg-mist p-4"><dt class="text-slate-500">Fundação</dt><dd class="mt-1 font-bold">04/05/2022</dd></div>
+        <div class="rounded-xl bg-mist p-4"><dt class="text-slate-500">Porte</dt><dd class="mt-1 font-bold">Microempresa</dd></div>
+        <div class="rounded-xl bg-mist p-4"><dt class="text-slate-500">CNPJ</dt><dd class="mt-1 whitespace-nowrap font-bold">46.256.669/0001-40</dd></div>
+        <div class="rounded-xl bg-mist p-4"><dt class="text-slate-500">Sede</dt><dd class="mt-1 font-bold">Tarumã, Manaus/AM</dd></div>
+      </dl>
+    </div>
+    <!-- Painel visual: rota de atuação -->
+    <div class="reveal order-1 lg:order-2">
+      <div class="relative overflow-hidden rounded-3xl bg-sky-100 p-8 text-navy-900 ring-1 ring-sky-200">
+        <svg viewBox="0 0 400 280" class="h-auto w-full" role="img" aria-label="Mapa estilizado da atuação da MD Transportes a partir do Tarumã, em Manaus">
+          <path d="M0 210 C80 190 120 240 200 220 S330 170 400 190 V280 H0Z" fill="#bcdcf2"/>
+          <path d="M60 80 C120 140 170 90 210 140 S300 200 340 120" fill="none" stroke="#e41e2c" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round"/>
+          <g fill="#16202c"><circle cx="60" cy="80" r="7"/><circle cx="210" cy="140" r="6"/><circle cx="340" cy="120" r="6"/></g>
+          <circle cx="60" cy="80" r="18" fill="#e41e2c" opacity=".3"/>
+          <text x="78" y="72" fill="#16202c" font-family="Montserrat, sans-serif" font-size="15" font-weight="700">Sede · Tarumã</text>
+          <text x="222" y="160" fill="#475569" font-family="Montserrat, sans-serif" font-size="13">Manaus</text>
+          <text x="300" y="104" fill="#475569" font-family="Montserrat, sans-serif" font-size="13">Região</text>
+          <text x="20" y="262" fill="#2f6fa8" font-family="Montserrat, sans-serif" font-size="12">Rio Negro</text>
+        </svg>
+        <p class="mt-4 text-sm text-slate-600">Coletas, entregas e viagens sob demanda saindo do Tarumã para toda Manaus e região.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== COTAÇÃO + CONTATO ===================== -->
+<section id="contato" class="bg-mist px-4 py-20 sm:px-6 lg:py-28">
+  <div class="mx-auto max-w-7xl">
+    <div class="reveal mx-auto max-w-2xl text-center">
+      <p class="font-semibold text-md-red">Contato</p>
+      <h2 class="mt-2 font-display text-3xl font-bold sm:text-4xl" style="text-wrap:balance">Peça sua cotação em menos de 1 minuto.</h2>
+      <p class="mt-4 text-slate-600">Preencha os dados e enviamos tudo formatado para o nosso WhatsApp. Respondemos no horário comercial.</p>
+    </div>
+
+    <div class="mt-12 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+      <!-- Formulário de cotação -->
+      <form id="quoteForm" class="reveal rounded-3xl bg-white p-6 shadow-xl shadow-navy-900/5 ring-1 ring-slate-200 sm:p-8" novalidate>
+        <div class="grid gap-5 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label for="nome" class="mb-1.5 block text-sm font-semibold">Nome / Empresa <span class="text-md-red">*</span></label>
+            <input id="nome" name="nome" class="field" required autocomplete="organization" placeholder="Ex.: João Silva ou Comercial Amazonas Ltda.">
+          </div>
+          <div>
+            <label for="whats" class="mb-1.5 block text-sm font-semibold">WhatsApp para retorno</label>
+            <input id="whats" name="whats" class="field" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(92) 9____-____">
+          </div>
+          <div>
+            <label for="servico" class="mb-1.5 block text-sm font-semibold">Tipo de Serviço <span class="text-md-red">*</span></label>
+            <select id="servico" name="servico" class="field" required>
+              <option value="">Selecione…</option>
+              <option>Coleta e Entrega</option>
+              <option>Armazenamento</option>
+              <option>Carga e Descarga</option>
+              <option>Mão de Obra</option>
+              <option>Viagem/Frete</option>
+            </select>
+          </div>
+          <div>
+            <label for="origem" class="mb-1.5 block text-sm font-semibold">Origem</label>
+            <input id="origem" name="origem" class="field" placeholder="Bairro ou cidade">
+          </div>
+          <div>
+            <label for="destino" class="mb-1.5 block text-sm font-semibold">Destino</label>
+            <input id="destino" name="destino" class="field" placeholder="Bairro ou cidade">
+          </div>
+          <div class="sm:col-span-2">
+            <label for="descricao" class="mb-1.5 block text-sm font-semibold">Descrição da Carga ou Demanda <span class="text-md-red">*</span></label>
+            <textarea id="descricao" name="descricao" rows="4" class="field resize-y" required placeholder="Ex.: 20 caixas de 15 kg, retirada na sexta pela manhã."></textarea>
+          </div>
+        </div>
+        <p id="formError" class="mt-4 hidden rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></p>
+        <button type="submit" class="mt-6 inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 text-base font-bold text-white hover:brightness-95">
+          <i data-lucide="send" class="h-5 w-5"></i> Enviar Pedido no WhatsApp
+        </button>
+        <!-- Fallback caso o navegador bloqueie a nova aba -->
+        <p id="formOk" class="mt-4 hidden rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+          Pedido pronto!<b id="protoTxt"></b> Se o WhatsApp não abriu automaticamente, <a id="waFallback" href="https://wa.me/5592995230399" target="_blank" rel="noopener" class="font-bold underline">toque aqui para enviar</a>.
+        </p>
+      </form>
+
+      <!-- Cards de contato -->
+      <div class="reveal flex flex-col gap-4">
+        <a href="https://wa.me/5592995230399" target="_blank" rel="noopener" class="group flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200 hover:ring-amber-500">
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-sky-100 text-amber-500"><i data-lucide="phone" class="h-5 w-5"></i></span>
+          <span><span class="block text-sm text-slate-500">Telefone / WhatsApp</span><span class="block whitespace-nowrap text-lg font-bold" data-cfg="telefone">(92) 99523-0399</span></span>
+        </a>
+        <div class="flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-sky-100 text-amber-500"><i data-lucide="map-pin" class="h-5 w-5"></i></span>
+          <span><span class="block text-sm text-slate-500">Endereço</span><span class="block font-bold" data-cfg="endereco">Avenida do Futuro, 1061 - Tarumã</span><span class="block text-slate-600" data-cfg="cidade">Manaus/AM · CEP 69041-005</span></span>
+        </div>
+        <div class="flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-sky-100 text-amber-500"><i data-lucide="clock" class="h-5 w-5"></i></span>
+          <span><span class="block text-sm text-slate-500">Horário de atendimento</span><span class="block font-bold" data-cfg="horario1">Seg a Sex: 08h às 18h</span><span class="block text-slate-600" data-cfg="horario2">Sábados com hora marcada · Domingo fechado</span></span>
+        </div>
+        <a id="mapsLink" href="https://www.google.com/maps/search/?api=1&query=Avenida+do+Futuro%2C+1061%2C+Tarum%C3%A3%2C+Manaus+-+AM%2C+69041-005" target="_blank" rel="noopener"
+           class="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-white px-6 font-bold text-navy-900 ring-1 ring-slate-300 hover:bg-sky-50">
+          <i data-lucide="navigation" class="h-5 w-5 text-amber-500"></i> Ver no Google Maps
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ===================== FOOTER ===================== -->
+<footer class="border-t border-slate-200 bg-mist px-4 pb-8 pt-16 text-slate-600 sm:px-6">
+  <div class="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
+    <div>
+      <a href="#inicio" class="inline-flex items-center">
+        <img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="56" style="height:56px;width:auto" class="h-14 w-auto">
+      </a>
+      <p class="mt-4 max-w-sm text-sm leading-relaxed">Transporte, armazenamento, carga e descarga, mão de obra e viagens em Manaus/AM e região. Agilidade e segurança desde 2022.</p>
+    </div>
+    <div>
+      <p class="font-bold text-navy-900">Links rápidos</p>
+      <ul class="mt-4 space-y-2 text-sm">
+        <li><a href="#servicos" class="hover:text-amber-500">Serviços</a></li>
+        <li><a href="#diferenciais" class="hover:text-amber-500">Diferenciais</a></li>
+        <li><a href="#sobre" class="hover:text-amber-500">Sobre Nós</a></li>
+        <li><a href="#contato" class="hover:text-amber-500">Solicitar cotação</a></li>
+        <li><a href="app.html" class="hover:text-amber-500">Baixe nosso aplicativo</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="font-bold text-navy-900">Contato</p>
+      <ul class="mt-4 space-y-2 text-sm">
+        <li><a href="https://wa.me/5592995230399" target="_blank" rel="noopener" class="whitespace-nowrap hover:text-amber-500" data-cfg="telefone">(92) 99523-0399</a></li>
+        <li><span data-cfg="endereco">Avenida do Futuro, 1061 - Tarumã</span><br><span data-cfg="cidade">Manaus/AM · CEP 69041-005</span></li>
+        <li data-cfg="horario1">Seg a Sex: 08h às 18h</li>
+      </ul>
+    </div>
+  </div>
+  <div class="mx-auto mt-12 max-w-7xl border-t border-slate-200 pt-6 text-xs leading-relaxed text-slate-500">
+    <p><strong class="text-navy-900">M. A. D. da R. Junior (MD Transportes)</strong> | CNPJ: 46.256.669/0001-40 | Av. do Futuro, 1061 - Tarumã, Manaus/AM</p>
+    <p class="mt-1">© <span id="year">2026</span> MD Transportes. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+<!-- Botão flutuante do WhatsApp -->
+<a href="https://wa.me/5592995230399" target="_blank" rel="noopener" aria-label="Falar no WhatsApp: (92) 99523-0399"
+   class="fixed bottom-5 right-5 z-50 grid h-16 w-16 place-items-center rounded-full bg-[#25D366] text-white shadow-2xl shadow-black/30 transition hover:scale-105">
+  <svg viewBox="0 0 32 32" class="h-8 w-8" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.7 3 15.8c0 2.5.7 4.9 2 7L3 29l6.4-2c2 1.1 4.3 1.7 6.6 1.7 7.2 0 13-5.7 13-12.8S23.2 3 16 3zm0 23.4c-2.1 0-4.1-.6-5.9-1.7l-.4-.3-3.8 1.2 1.2-3.7-.3-.4c-1.2-1.8-1.8-3.8-1.8-5.9C5 9.9 9.9 5.2 16 5.2s11 4.7 11 10.6-4.9 10.6-11 10.6zm6-7.9c-.3-.2-2-1-2.3-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.4-.5-2.7-1.6-1-.9-1.7-2-1.9-2.3-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.7s1.2 3.2 1.4 3.4c.2.2 2.4 3.6 5.8 5 .8.3 1.4.5 1.9.7.8.2 1.5.2 2.1.1.6-.1 2-.8 2.2-1.6.3-.8.3-1.4.2-1.6-.1-.1-.3-.2-.6-.4z"/></svg>
+</a>
+
+<script>
+{
+  const WA = '5592995230399';
+
+  /* ---------- Dados dos serviços (5 cards) ---------- */
+  const servicos = [
+    { icon: 'package-check', t: 'Coletas e Entregas', d: 'Transporte ágil e pontual de mercadorias e encomendas em Manaus e região.', opt: 'Coleta e Entrega' },
+    { icon: 'warehouse', t: 'Armazenamento', d: 'Espaço estruturado e seguro para guarda e organização temporária ou contínua de cargas.', opt: 'Armazenamento' },
+    { icon: 'forklift', t: 'Carga e Descarga', d: 'Operação eficiente com equipe preparada para movimentação cuidadosa de mercadorias.', opt: 'Carga e Descarga' },
+    { icon: 'hard-hat', t: 'Serviços de Mão de Obra', d: 'Apoio operacional qualificado para demandas logísticas, galpões e eventos.', opt: 'Mão de Obra' },
+    { icon: 'route', t: 'Transporte e Viagens', d: 'Fretes dedicados e viagens sob demanda com conforto, planejamento e segurança.', opt: 'Viagem/Frete' }
+  ];
+  // Escapa textos vindos do banco de dados antes de colocar no HTML
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Layout 3 + 2 no desktop (grid de 6 colunas: cada card ocupa 2; os dois últimos ocupam 3)
+  function renderServicos(lista, jaVisivel) {
+    document.getElementById('svcGrid').innerHTML = lista.map((s, i) => `
+      <article class="svc reveal ${jaVisivel ? 'in' : ''} flex flex-col items-center text-center rounded-2xl border border-slate-200 bg-white p-7 ${i < 3 ? 'lg:col-span-2' : 'lg:col-span-3'}">
+        <span class="svc-ico grid h-14 w-14 place-items-center rounded-2xl bg-sky-100 text-amber-500 transition-colors"><i data-lucide="${s.icon}" class="h-7 w-7"></i></span>
+        <h3 class="mt-5 text-xl font-bold">${esc(s.t)}</h3>
+        <p class="mt-2 flex-1 text-slate-600">${esc(s.d)}</p>
+        <button type="button" data-opt="${s.opt}" class="pick mt-6 inline-flex min-h-[44px] items-center gap-2 self-center font-bold text-amber-600 hover:text-navy-900">
+          Solicitar cotação <i data-lucide="arrow-right" class="h-4 w-4"></i>
+        </button>
+      </article>`).join('');
+  }
+  renderServicos(servicos, false);
+
+  /* ---------- Diferenciais ---------- */
+  const difs = [
+    { icon: 'shield-check', t: 'Segurança e cuidado com a carga', d: 'Manuseio atento do início ao fim, para sua mercadoria chegar inteira.' },
+    { icon: 'users', t: 'Equipe treinada', d: 'Profissionais preparados para carga, descarga e movimentação.' },
+    { icon: 'calendar-clock', t: 'Flexibilidade de horários', d: 'Atendimento com hora marcada de segunda a sábado.' },
+    { icon: 'message-square-text', t: 'Atendimento direto', d: 'Fale com quem resolve, sem burocracia, pelo WhatsApp.' }
+  ];
+  document.getElementById('difGrid').innerHTML = difs.map(f => `
+    <div class="reveal flex flex-col items-center gap-3 text-center">
+      <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-amber-500 text-white"><i data-lucide="${f.icon}" class="h-6 w-6"></i></span>
+      <div><h3 class="font-bold text-navy-900">${f.t}</h3><p class="mt-1 text-sm text-slate-600">${f.d}</p></div>
+    </div>`).join('');
+
+  /* ---------- Ícones Lucide ---------- */
+  try { window.lucide && lucide.createIcons(); } catch (e) {}
+
+  /* ---------- Header: fundo ao rolar ---------- */
+  const header = document.getElementById('header');
+  const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 20);
+  onScroll(); window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* ---------- Menu mobile ---------- */
+  const menuBtn = document.getElementById('menuBtn'), mobileNav = document.getElementById('mobileNav');
+  menuBtn.addEventListener('click', () => {
+    const open = mobileNav.classList.toggle('hidden') === false;
+    menuBtn.setAttribute('aria-expanded', open);
+  });
+  mobileNav.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { mobileNav.classList.add('hidden'); menuBtn.setAttribute('aria-expanded', 'false'); }));
+
+  /* ---------- Animação de entrada ---------- */
+  const io = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  /* ---------- Card de serviço → preenche o select e rola para o formulário ---------- */
+  // (delegação de evento: continua funcionando quando os cards são redesenhados com dados do banco)
+  const sel = document.getElementById('servico');
+  document.getElementById('svcGrid').addEventListener('click', ev => {
+    const b = ev.target.closest('.pick'); if (!b) return;
+    sel.value = b.dataset.opt;
+    document.getElementById('contato').scrollIntoView({ behavior: 'smooth' });
+    setTimeout(() => document.getElementById('nome').focus({ preventScroll: true }), 600);
+  });
+
+  /* ---------- Informações editáveis pelo painel (telefone, horários, endereço, serviços) ---------- */
+  let WA_ATUAL = WA;
+  window.MD_aplicarConfig = cfg => {
+    if (!cfg) return;
+    document.querySelectorAll('[data-cfg]').forEach(el => {
+      const v = cfg[el.dataset.cfg];
+      if (typeof v === 'string' && v.trim()) el.textContent = v;
+    });
+    const novoWa = String(cfg.whatsapp || '').replace(/\D/g, '');
+    if (novoWa.length >= 12) {
+      document.querySelectorAll('a[href*="wa.me/"]').forEach(a => { a.href = a.href.replace(/wa\.me\/\d+/, 'wa.me/' + novoWa); });
+      WA_ATUAL = novoWa;
+    }
+    if (cfg.endereco) {
+      document.getElementById('mapsLink').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${cfg.endereco}, ${cfg.cidade || 'Manaus - AM'}`);
+    }
+    if (Array.isArray(cfg.servicos) && cfg.servicos.length === servicos.length) {
+      renderServicos(servicos.map((s, i) => ({ ...s, t: cfg.servicos[i]?.t || s.t, d: cfg.servicos[i]?.d || s.d })), true);
+      try { window.lucide && lucide.createIcons(); } catch (e) {}
+    }
+  };
+
+  /* ---------- Formulário → mensagem formatada no WhatsApp ---------- */
+  const form = document.getElementById('quoteForm'), err = document.getElementById('formError'), ok = document.getElementById('formOk');
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const v = id => document.getElementById(id).value.trim();
+    const faltando = [['nome', 'Nome / Empresa'], ['servico', 'Tipo de Serviço'], ['descricao', 'Descrição']].filter(([id]) => !v(id));
+    if (faltando.length) {
+      err.textContent = 'Preencha: ' + faltando.map(f => f[1]).join(', ') + '.';
+      err.classList.remove('hidden'); ok.classList.add('hidden');
+      document.getElementById(faltando[0][0]).focus();
+      return;
+    }
+    err.classList.add('hidden');
+
+    const dados = { nome: v('nome'), contato: v('whats'), servico: v('servico'), origem: v('origem'), destino: v('destino'), descricao: v('descricao') };
+
+    // 1) Salva no banco de dados (Firebase) em segundo plano, se estiver configurado
+    // O protocolo é criado antes do envio: o mesmo número vai no WhatsApp e aparece no app do dono (MD Gestão)
+    const protocolo = window.MD_novoProtocolo ? window.MD_novoProtocolo() : null;
+    if (window.MD_salvarCotacao && protocolo) {
+      window.MD_salvarCotacao(dados, protocolo).catch(e => console.warn('Cotação não salva no banco:', e));
+    }
+
+    // 2) Abre o WhatsApp com a mensagem formatada
+    const msg = [
+      '*Pedido de Cotação — Site MD Transportes*',
+      ...(protocolo ? [`Protocolo: ${protocolo.codigo}`] : []),
+      '',
+      `*Nome/Empresa:* ${v('nome')}`,
+      ...(v('whats') ? [`*WhatsApp:* ${v('whats')}`] : []),
+      `*Serviço:* ${v('servico')}`,
+      `*Origem:* ${v('origem') || 'Não informado'}`,
+      `*Destino:* ${v('destino') || 'Não informado'}`,
+      `*Descrição:* ${v('descricao')}`
+    ].join('\n');
+    const url = `https://wa.me/${WA_ATUAL}?text=${encodeURIComponent(msg)}`;
+
+    document.getElementById('waFallback').href = url;
+    document.getElementById('protoTxt').textContent = protocolo ? ` Protocolo ${protocolo.codigo}.` : '';
+    ok.classList.remove('hidden');
+    try { const w = window.open(url, '_blank', 'noopener'); if (!w) window.location.href = url; } catch (e) {}
+  });
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+}
+</script>
+
+<!-- ===================== BANCO DE DADOS (Firebase / Firestore) =====================
+     - Salva cada cotação na coleção "cotacoes" (você vê tudo em admin.html)
+     - Lê as informações editáveis do documento "config/site"
+     Se o firebase-config.js ainda não foi preenchido, o site funciona normalmente só com o WhatsApp. -->
+<script type="module">
+  import { firebaseConfig } from './firebase-config.js';
+
+  if (firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('COLE')) {
+    try {
+      const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+      const { getFirestore, collection, doc, setDoc, getDoc, serverTimestamp } =
+        await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+
+      const db = getFirestore(initializeApp(firebaseConfig));
+
+      window.MD_novoProtocolo = () => { const ref = doc(collection(db, 'cotacoes')); return { ref, codigo: 'MD-' + ref.id.slice(-6).toUpperCase() }; };
+      window.MD_salvarCotacao = (d, p) => setDoc(p.ref, {
+        protocolo: p.codigo,
+        nome: d.nome.slice(0, 120),
+        contato: d.contato.slice(0, 30),
+        servico: d.servico,
+        origem: d.origem.slice(0, 120),
+        destino: d.destino.slice(0, 120),
+        descricao: d.descricao.slice(0, 2000),
+        status: 'nova',
+        fonte: 'site',
+        createdAt: serverTimestamp()
+      });
+
+      const snap = await getDoc(doc(db, 'config', 'site'));
+      if (snap.exists()) window.MD_aplicarConfig(snap.data());
+    } catch (e) {
+      console.warn('Firebase indisponível — o site segue funcionando pelo WhatsApp.', e);
+    }
+  }
+</script>
+</body>
+</html>

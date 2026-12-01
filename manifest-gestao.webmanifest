@@ -1,0 +1,22 @@
+{
+  "id": "/gestao.html",
+  "name": "MD Gestão — Pedidos da MD Transportes",
+  "short_name": "MD Gestão",
+  "description": "App do dono da MD Transportes: recebe os pedidos de cotação do site e do aplicativo em tempo real.",
+  "lang": "pt-BR",
+  "start_url": "/gestao.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#e6f1fa",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icons/gestao-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/gestao-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/gestao-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pedidos aguardando", "url": "/gestao.html#pedidos", "icons": [{ "src": "icons/gestao-192.png", "sizes": "192x192" }] }
+  ]
+}
