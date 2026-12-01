@@ -12,7 +12,7 @@ service cloud.firestore {
     // Quem pode ver e gerenciar tudo (pode colocar mais de um e-mail)
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email in ['SEU-EMAIL@gmail.com'];
+        && request.auth.token.email in ['marcusvramos321@gmail.com'];
     }
 
     function texto(v, min, max) {
