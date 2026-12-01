@@ -108,6 +108,8 @@
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_cidade">Cidade / CEP</label><input id="c_cidade" class="field"></div>
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_horario1">Horário (linha principal)</label><input id="c_horario1" class="field"></div>
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_horario2">Horário (linha extra)</label><input id="c_horario2" class="field"></div>
+        <div><label class="mb-1.5 block text-sm font-semibold" for="c_googlePlay">Link do app na Google Play (quando publicar)</label><input id="c_googlePlay" type="url" class="field" placeholder="https://play.google.com/store/apps/details?id=..."></div>
+        <div><label class="mb-1.5 block text-sm font-semibold" for="c_appStore">Link do app na App Store (quando publicar)</label><input id="c_appStore" type="url" class="field" placeholder="https://apps.apple.com/br/app/..."></div>
       </div>
 
       <h3 class="mt-8 text-lg font-bold">Textos dos serviços</h3>
@@ -332,7 +334,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   });
 
   /* ---------------- Informações do site ---------------- */
-  const CAMPOS = ['whatsapp', 'telefone', 'email', 'endereco', 'cidade', 'horario1', 'horario2'];
+  const CAMPOS = ['whatsapp', 'telefone', 'email', 'endereco', 'cidade', 'horario1', 'horario2', 'googlePlay', 'appStore'];
   async function carregarConfig() {
     let cfg = DEFAULTS;
     try { const s = await getDoc(doc(db, 'config', 'site')); if (s.exists()) cfg = { ...DEFAULTS, ...s.data() }; } catch (e) {}
