@@ -588,8 +588,9 @@
     // 1) Salva no banco de dados (Firebase) em segundo plano, se estiver configurado
     // O protocolo é criado antes do envio: o mesmo número vai no WhatsApp e aparece no app do dono (MD Gestão)
     const protocolo = window.MD_novoProtocolo ? window.MD_novoProtocolo() : null;
+    let salvando = Promise.resolve();
     if (window.MD_salvarCotacao && protocolo) {
-      window.MD_salvarCotacao(dados, protocolo).catch(e => console.warn('Cotação não salva no banco:', e));
+      salvando = window.MD_salvarCotacao(dados, protocolo).catch(e => console.warn('Cotação não salva no banco:', e));
     }
 
     // 2) Abre o WhatsApp com a mensagem formatada
@@ -609,7 +610,10 @@
     document.getElementById('waFallback').href = url;
     document.getElementById('protoTxt').textContent = protocolo ? ` Protocolo ${protocolo.codigo}.` : '';
     ok.classList.remove('hidden');
-    try { const w = window.open(url, '_blank', 'noopener'); if (!w) window.location.href = url; } catch (e) {}
+    // Abre o WhatsApp numa nova aba. Se o navegador bloquear, só troca de página depois que o pedido foi salvo.
+    let aba = null;
+    try { aba = window.open(url, '_blank'); if (aba) aba.opener = null; } catch (e) {}
+    if (!aba) Promise.race([salvando, new Promise(r => setTimeout(r, 4000))]).then(() => { window.location.href = url; });
   });
 
   document.getElementById('year').textContent = new Date().getFullYear();

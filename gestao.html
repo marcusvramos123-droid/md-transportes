@@ -425,17 +425,19 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       iniciar: etapa('andamento'), concluir: etapa('concluida'), posvenda: { posVenda: true },
       cancelar: etapa('cancelada'), recusou: etapa('cancelada'), reabrir: etapa('nova'), lembrar: null
     }[acao];
-    // Abre o WhatsApp primeiro (precisa ser no mesmo toque), depois salva a etapa
+    // Abre o WhatsApp no mesmo toque (senão o navegador bloqueia) e salva a etapa.
+    // Se a nova aba for bloqueada, só sai do app depois que a etapa foi salva.
     const texto = mensagem(acao, p, v), wa = waCliente(p);
+    let url = null, jan = null;
     if (texto && wa) {
-      const url = wa.split('?')[0] + '?text=' + encodeURIComponent(texto);
-      const jan = window.open(url, '_blank', 'noopener');
-      if (!jan) location.href = url;
+      url = wa.split('?')[0] + '?text=' + encodeURIComponent(texto);
+      try { jan = window.open(url, '_blank'); if (jan) jan.opener = null; } catch (e) {}
     }
     if (mud) {
       try { await updateDoc(doc(db, 'cotacoes', p.id), mud); delete pf[p.id]; }
-      catch (e) { avisa('Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão (publique as regras novas no Firebase).' : e.message)); }
+      catch (e) { avisa('Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message)); }
     }
+    if (url && !jan) location.href = url;
   }
 
   function telaPedido(p) {
