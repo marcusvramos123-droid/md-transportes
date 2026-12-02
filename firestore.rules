@@ -2,9 +2,9 @@ rules_version = '2';
 
 // =====================================================================
 //  REGRAS DE SEGURANÇA — MD Transportes
-//  1) Troque SEU-EMAIL@gmail.com pelo e-mail do usuário administrador
-//     (o mesmo que você vai criar em Authentication).
-//  2) Cole este arquivo inteiro em: Firestore Database → Regras → Publicar.
+//  Administrador: marcusvramos321@gmail.com (o usuário de Authentication).
+//  Para dar acesso a outra pessoa, inclua o e-mail dela na lista de isAdmin().
+//  Publicar: Firestore Database → Regras → Publicar.
 // =====================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
