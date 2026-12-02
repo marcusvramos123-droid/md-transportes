@@ -47,6 +47,8 @@
   .chipf[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
   .st[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
   .b-nova { background: #fdecee; color: #b4141f; }
+  .b-orcamento { background: #fff4e0; color: #9a5b00; }
+  .b-agendado { background: #ede9fe; color: #5b3fb8; }
   .b-andamento { background: #e6f1fa; color: #195f9e; }
   .b-concluida { background: #e3f7ea; color: #15703a; }
   .b-cancelada { background: #eef1f4; color: #5b6170; }
@@ -121,7 +123,12 @@ const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const show = v => ['vSetup', 'vLogin', 'vApp'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
 
-const STATUS = { nova: 'Aguardando', andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' };
+// Pipeline do pedido: do pedido novo até o pós-venda
+const STATUS = { nova: 'Novo', orcamento: 'Orçamento enviado', agendado: 'Agendado', andamento: 'Em execução', concluida: 'Entregue', cancelada: 'Cancelado' };
+const ETAPAS = ['nova', 'orcamento', 'agendado', 'andamento', 'concluida'];
+const CURTA = { nova: 'Novo', orcamento: 'Orçamento', agendado: 'Agenda', andamento: 'Execução', concluida: 'Entregue' };
+const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dataHoraBR = v => v ? new Date(v).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const SERVICOS = [['Coleta e Entrega', 'package-check'], ['Armazenamento', 'warehouse'], ['Carga e Descarga', 'forklift'], ['Mão de Obra', 'hard-hat'], ['Viagem/Frete', 'route']];
 const iconeServico = s => (SERVICOS.find(x => x[0] === s) || [0, 'clipboard-list'])[1];
 const protocolo = p => p.protocolo || ('MD-' + String(p.id).slice(-6).toUpperCase());
@@ -147,12 +154,16 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   const V = '10.12.2';
   const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
   const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const { getFirestore, collection, query, orderBy, limit, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const { getFirestore, collection, query, orderBy, limit, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app), db = getFirestore(app);
 
   let pedidos = [], conhecidos = null, parar = null, filtro = 'todos', busca = '', confirmar = null;
   const rascunho = {};   // anotações digitadas e ainda não salvas, por pedido
+  const pf = {};         // campos do pipeline (valor, data, equipe) digitados e ainda não enviados
+  const campo = (p, k) => pf[p.id]?.[k] ?? p[k] ?? '';
+  const desde = p => p.etapaEm?.toDate ? p.etapaEm.toDate() : quando(p);
+  const horas = p => (Date.now() - desde(p)) / 36e5;
 
   /* ---------------- login ---------------- */
   const msg = (t, ok) => { const e = $('loginMsg'); e.textContent = t; e.className = 'rounded-lg px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'); };
@@ -245,48 +256,82 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       <span class="flex-1">
         <span class="flex items-start justify-between gap-2"><span class="font-bold leading-tight">${esc(p.nome)}</span>${badge(p.status)}</span>
         <span class="mt-0.5 block text-sm text-slate-600">${esc(p.servico)}${p.origem || p.destino ? ' · ' + [p.origem, p.destino].filter(Boolean).map(esc).join(' → ') : ''}</span>
-        <span class="mt-1 block text-xs text-slate-500">${esc(protocolo(p))} · ${relativo(quando(p))} · ${p.fonte === 'app' ? 'App' : 'Site'}</span>
+        <span class="mt-1 block text-xs text-slate-500">${esc(protocolo(p))} · ${relativo(quando(p))} · ${p.fonte === 'app' ? 'App' : 'Site'}${p.valor ? ' · <b class="text-navy-900">' + fmtR(p.valor) + '</b>' : ''}</span>
+        ${p.status === 'agendado' && p.agendadoPara ? `<span class="mt-1 flex items-center gap-1 text-xs font-semibold text-[#5b3fb8]"><i data-lucide="calendar-clock" class="h-3.5 w-3.5"></i>${esc(dataHoraBR(p.agendadoPara))}${p.equipe ? ' · ' + esc(p.equipe) : ''}</span>` : ''}
       </span>
     </a>`;
 
+  function precisaAtencao() {
+    const lista = [];
+    const agora = Date.now();
+    pedidos.forEach(p => {
+      if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${relativo(desde(p)).replace('há ', '')}`]);
+      if (p.status === 'orcamento' && horas(p) > 48) lista.push([p, 'Orçamento sem retorno há mais de 2 dias: lembre o cliente']);
+      if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, 'A data agendada já passou: inicie ou remarque']);
+      if (p.status === 'concluida' && !p.posVenda && horas(p) > 24 && horas(p) < 24 * 30) lista.push([p, 'Falta o pós-venda (pedir avaliação)']);
+    });
+    return lista;
+  }
   function telaInicio() {
-    const agora = new Date(), hoje = agora.toDateString();
-    const mes = p => quando(p).getMonth() === agora.getMonth() && quando(p).getFullYear() === agora.getFullYear();
+    const agora = new Date();
+    const doMes = d => d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear();
     const n = s => pedidos.filter(p => p.status === s).length;
-    const hojeN = pedidos.filter(p => quando(p).toDateString() === hoje).length;
     const ult30 = pedidos.filter(p => Date.now() - quando(p) < 30 * 864e5);
     const porServ = SERVICOS.map(([s, ic]) => [s, ic, ult30.filter(p => p.servico === s).length]);
     const max = Math.max(1, ...porServ.map(x => x[2]));
     const app = ult30.filter(p => p.fonte === 'app').length, site = ult30.length - app;
     const pctApp = ult30.length ? Math.round(app / ult30.length * 100) : 0;
-    const aguardando = n('nova');
+    const atencao = precisaAtencao();
+    const novos = n('nova');
+    const faturado = pedidos.filter(p => p.status === 'concluida' && doMes(desde(p))).reduce((t, p) => t + Number(p.valor || 0), 0);
+    const aberto = pedidos.filter(p => ['orcamento', 'agendado', 'andamento'].includes(p.status)).reduce((t, p) => t + Number(p.valor || 0), 0);
+    const hojeS = agora.toDateString(), amanhaS = new Date(Date.now() + 864e5).toDateString();
+    const agenda = pedidos.filter(p => p.status === 'agendado' && p.agendadoPara && [hojeS, amanhaS].includes(new Date(p.agendadoPara).toDateString()))
+      .sort((a, b) => new Date(a.agendadoPara) - new Date(b.agendadoPara));
+    const funil = ETAPAS.map(s => [s, s === 'concluida' ? pedidos.filter(p => p.status === s && doMes(desde(p))).length : n(s)]);
+    const fmax = Math.max(1, ...funil.map(x => x[1]));
     const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+    const titulo = atencao.length ? `${atencao.length} ${atencao.length > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
+      : novos ? `${novos} ${novos > 1 ? 'pedidos novos' : 'pedido novo'} para orçar` : 'Tudo em dia por aqui';
     return `
     <section class="bg-gradient-to-b from-sky-100 to-mist px-4 pb-2 pt-5">
       <p class="text-sm font-semibold text-slate-500">${saud}!</p>
-      <h1 class="font-display text-[1.6rem] font-bold leading-tight">${aguardando ? `${aguardando} ${aguardando > 1 ? 'pedidos esperam' : 'pedido espera'} resposta` : 'Tudo respondido por aqui'}</h1>
+      <h1 class="font-display text-[1.6rem] font-bold leading-tight">${titulo}</h1>
       ${!alertasLigados() ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
         <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">Ativar alerta de novo pedido</span><span class="block text-sm text-white/85">Som, vibração e aviso na tela</span></span></button>` : ''}
     </section>
 
-    <section class="grid grid-cols-2 gap-3 px-4 pt-3">
-      <a href="#pedidos" data-f="nova" class="press rounded-2xl bg-white p-4 ring-1 ${aguardando ? 'ring-md-red/40' : 'ring-slate-200'}"><p class="text-sm text-slate-500">Aguardando resposta</p><p class="mt-1 text-4xl font-extrabold ${aguardando ? 'text-md-red' : ''}">${aguardando}</p></a>
-      <a href="#pedidos" data-f="andamento" class="press rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Em andamento</p><p class="mt-1 text-4xl font-extrabold text-amber-600">${n('andamento')}</p></a>
-      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Recebidos hoje</p><p class="mt-1 text-4xl font-extrabold">${hojeN}</p></div>
-      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Concluídos no mês</p><p class="mt-1 text-4xl font-extrabold text-emerald-700">${pedidos.filter(p => p.status === 'concluida' && mes(p)).length}</p></div>
+    ${atencao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-md-red/40">
+      <h2 class="flex items-center gap-2 font-bold text-md-red"><i data-lucide="alert-triangle" class="h-5 w-5"></i>Precisa de atenção</h2>
+      <div class="mt-2 divide-y divide-slate-100">${atencao.slice(0, 6).map(([p, m]) => `<a href="#p-${esc(p.id)}" class="flex items-center gap-3 py-2.5"><span class="flex-1"><span class="block text-sm font-bold">${esc(p.nome)} · ${esc(protocolo(p))}</span><span class="block text-xs text-slate-600">${esc(m)}</span></span><i data-lucide="chevron-right" class="h-4 w-4 text-slate-400"></i></a>`).join('')}</div>
+    </section>` : ''}
+
+    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+      <h2 class="font-bold">Funil de pedidos</h2>
+      <div class="mt-3 space-y-2">${funil.map(([s, c]) => `
+        <a href="#pedidos" data-f="${s}" class="block"><div class="flex items-center justify-between text-sm"><span class="font-semibold">${s === 'concluida' ? 'Entregues no mês' : STATUS[s]}</span><span class="font-bold tabular-nums">${c}</span></div>
+        <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-sky-100"><div class="h-full rounded-full ${s === 'nova' ? 'bg-md-red' : s === 'concluida' ? 'bg-emerald-600' : 'bg-amber-500'}" style="width:${c / fmax * 100}%"></div></div></a>`).join('')}
+      </div>
     </section>
 
-    <section class="mx-4 mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+    <section class="grid grid-cols-2 gap-3 px-4 pt-3">
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Faturado no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">${fmtR(faturado)}</p><p class="text-xs text-slate-500">pedidos entregues</p></div>
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Em aberto</p><p class="mt-1 text-2xl font-extrabold text-amber-600 tabular-nums">${fmtR(aberto)}</p><p class="text-xs text-slate-500">orçados e agendados</p></div>
+    </section>
+
+    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+      <h2 class="flex items-center gap-2 font-bold"><i data-lucide="calendar-clock" class="h-5 w-5 text-[#5b3fb8]"></i>Agenda de hoje e amanhã</h2>
+      ${agenda.length ? `<div class="mt-2 divide-y divide-slate-100">${agenda.map(p => `<a href="#p-${esc(p.id)}" class="flex items-center gap-3 py-2.5"><span class="w-20 shrink-0 text-sm font-bold text-[#5b3fb8]">${new Date(p.agendadoPara).toDateString() === hojeS ? 'Hoje' : 'Amanhã'}<br>${new Date(p.agendadoPara).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><span class="flex-1"><span class="block text-sm font-bold">${esc(p.nome)}</span><span class="block text-xs text-slate-600">${esc(p.servico)}${p.equipe ? ' · ' + esc(p.equipe) : ''}</span></span></a>`).join('')}</div>`
+        : '<p class="mt-2 text-sm text-slate-500">Nenhum serviço agendado para hoje ou amanhã.</p>'}
+    </section>
+
+    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
       <h2 class="font-bold">Pedidos por serviço</h2><p class="text-xs text-slate-500">Últimos 30 dias · ${ult30.length} no total</p>
       <div class="mt-3 space-y-3">${porServ.map(([s, ic, c]) => `
         <div><div class="flex items-center justify-between text-sm"><span class="flex items-center gap-2 font-semibold"><i data-lucide="${ic}" class="h-4 w-4 text-amber-500"></i>${esc(s)}</span><span class="font-bold tabular-nums">${c}</span></div>
         <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-sky-100"><div class="h-full rounded-full bg-amber-500" style="width:${c / max * 100}%"></div></div></div>`).join('')}
       </div>
-    </section>
-
-    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-      <h2 class="font-bold">De onde vêm os pedidos</h2>
-      <div class="mt-3 flex h-3 overflow-hidden rounded-full bg-sky-200"><div class="h-full bg-amber-500" style="width:${pctApp}%"></div></div>
+      <div class="mt-4 flex h-3 overflow-hidden rounded-full bg-sky-200"><div class="h-full bg-amber-500" style="width:${pctApp}%"></div></div>
       <div class="mt-2 flex justify-between text-sm"><span><b class="tabular-nums">${app}</b> pelo aplicativo</span><span><b class="tabular-nums">${site}</b> pelo site</span></div>
     </section>
 
@@ -306,11 +351,91 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     <section class="sticky top-[69px] z-20 bg-mist/95 px-4 pb-3 pt-4 backdrop-blur">
       <input id="busca" type="search" class="field" placeholder="Buscar nome, protocolo, bairro…" value="${esc(busca)}" aria-label="Buscar pedidos">
       <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        ${[['todos', 'Todos'], ['nova', 'Aguardando'], ['andamento', 'Em andamento'], ['concluida', 'Concluídas'], ['cancelada', 'Canceladas']].map(([k, l]) =>
+        ${[['todos', 'Todos'], ['nova', 'Novos'], ['orcamento', 'Orçamento'], ['agendado', 'Agendados'], ['andamento', 'Em execução'], ['concluida', 'Entregues'], ['cancelada', 'Cancelados']].map(([k, l]) =>
           `<button class="chipf min-h-[40px] shrink-0 rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-filtro="${k}" aria-pressed="${filtro === k}">${l} <span class="tabular-nums opacity-70">${conta(k)}</span></button>`).join('')}
       </div>
     </section>
     <div class="grid gap-2.5 px-4">${lista.map(cardPedido).join('') || (pedidos.length ? '<p class="rounded-2xl bg-white p-6 text-center text-slate-500 ring-1 ring-slate-200">Nada encontrado com esse filtro.</p>' : vazio())}</div>`;
+  }
+
+  /* ---------- Pipeline: o próximo passo de cada pedido ---------- */
+  const lbl = (t, id) => `<label for="${id}" class="mb-1 mt-3 block text-sm font-semibold">${t}</label>`;
+  function cardEtapa(p) {
+    const i = ETAPAS.indexOf(p.status), cancel = p.status === 'cancelada';
+    const temWa = soNum(p.contato).length >= 10;
+    const trilha = `<div class="flex gap-1.5">${ETAPAS.map((s, k) => `<div class="flex-1"><div class="h-1.5 rounded-full ${cancel ? 'bg-slate-200' : k <= i ? 'bg-amber-500' : 'bg-sky-100'}"></div><p class="mt-1 text-[10px] font-semibold ${k === i ? 'text-amber-600' : 'text-slate-400'}">${CURTA[s]}</p></div>`).join('')}</div>`;
+    const bt = (acao, txt) => `<button data-acao="${acao}" class="press mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl ${temWa ? 'bg-[#25D366]' : 'bg-amber-500'} px-4 font-bold leading-tight text-white"><i data-lucide="${temWa ? 'message-circle' : 'check'}" class="h-5 w-5 shrink-0"></i><span class="text-center">${txt}</span></button>`;
+    const sec = (acao, txt) => `<button data-acao="${acao}" class="min-h-[44px] flex-1 rounded-xl text-sm font-semibold text-slate-600 ring-1 ring-slate-300">${txt}</button>`;
+    const inp = (k, tipo, extra = '') => `<input id="pf_${k}" data-pf="${k}" type="${tipo}" class="field" value="${esc(campo(p, k))}" ${extra}>`;
+    const w = temWa ? ' no WhatsApp' : '';
+    let corpo = '';
+    if (p.status === 'nova') corpo = `
+      <p class="mt-3 font-bold">Próximo passo: enviar o orçamento</p>
+      ${lbl('Valor do orçamento (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
+      ${lbl('Condições (opcional, vai na mensagem)', 'pf_cond')}${inp('cond', 'text', 'maxlength="200" placeholder="Ex.: inclui 2 ajudantes · válido por 7 dias"')}
+      ${bt('orcar', 'Enviar orçamento' + w)}
+      <div class="mt-2 flex gap-2">${sec('cancelar', 'Cancelar pedido')}</div>`;
+    if (p.status === 'orcamento') corpo = `
+      <p class="mt-3 text-sm text-slate-600">Orçamento de <b class="text-navy-900">${fmtR(p.valor)}</b> enviado ${relativo(desde(p))}.</p>
+      <p class="mt-3 font-bold">Cliente aprovou? Agende o serviço</p>
+      ${lbl('Data e hora', 'pf_agendadoPara')}${inp('agendadoPara', 'datetime-local')}
+      ${lbl('Equipe / veículo (opcional)', 'pf_equipe')}${inp('equipe', 'text', 'maxlength="120" placeholder="Ex.: Caminhão baú · João e Pedro"')}
+      ${bt('agendar', 'Confirmar agendamento' + w)}
+      <div class="mt-2 flex gap-2">${temWa ? sec('lembrar', 'Lembrar o cliente') : ''}${sec('recusou', 'Cliente recusou')}</div>`;
+    if (p.status === 'agendado') corpo = `
+      <p class="mt-3 rounded-xl bg-[#ede9fe] p-3 text-sm text-[#5b3fb8]"><b>${esc(dataHoraBR(p.agendadoPara))}</b>${p.equipe ? '<br>' + esc(p.equipe) : ''}</p>
+      ${bt('iniciar', temWa ? 'Avisar: equipe a caminho' : 'Iniciar serviço')}
+      <details class="mt-2"><summary class="cursor-pointer py-2 text-sm font-semibold text-slate-500">Remarcar</summary>
+        ${lbl('Nova data e hora', 'pf_agendadoPara')}${inp('agendadoPara', 'datetime-local')}
+        ${lbl('Equipe / veículo', 'pf_equipe')}${inp('equipe', 'text', 'maxlength="120"')}
+        <div class="mt-2 flex gap-2">${sec('remarcar', 'Salvar e avisar' + w)}</div>
+      </details>`;
+    if (p.status === 'andamento') corpo = `
+      <p class="mt-3 text-sm text-slate-600">Serviço em execução ${relativo(desde(p)).replace('há', 'desde há')}.</p>
+      ${bt('concluir', temWa ? 'Concluir e avisar o cliente' : 'Concluir serviço')}`;
+    if (p.status === 'concluida') corpo = p.posVenda
+      ? `<p class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><i data-lucide="check-circle-2" class="h-5 w-5"></i>Pedido entregue e pós-venda feito.</p>`
+      : `<p class="mt-3 font-bold">Último passo: pós-venda</p><p class="text-sm text-slate-600">Peça a avaliação e lembre do app para o próximo pedido.</p>${bt('posvenda', 'Pedir avaliação' + w)}`;
+    if (cancel) corpo = `<p class="mt-3 text-sm text-slate-600">Pedido cancelado.</p><div class="mt-2 flex gap-2">${sec('reabrir', 'Reabrir pedido')}</div>`;
+    return `<p class="flex items-center justify-between font-bold"><span>Etapa do pedido</span>${badge(p.status)}</p><div class="mt-3">${trilha}</div>${corpo}
+      ${!temWa && !cancel ? '<p class="mt-2 text-xs text-slate-500">O cliente não deixou WhatsApp: os botões só avançam a etapa.</p>' : ''}`;
+  }
+  function mensagem(acao, p, v) {
+    const pr = protocolo(p), oi = `Olá, ${p.nome}! Aqui é da MD Transportes.`;
+    return {
+      orcar: `${oi}\nSegue o orçamento do seu pedido ${pr} (${p.servico}): *${fmtR(v.valor)}*.${v.cond ? '\n' + v.cond : ''}\nPodemos agendar? É só responder por aqui.`,
+      lembrar: `${oi}\nPassando para saber se ficou alguma dúvida sobre o orçamento ${pr} de ${fmtR(p.valor)}. Temos horários disponíveis, é só responder por aqui.`,
+      agendar: `${oi}\nSeu serviço ${pr} (${p.servico}) está confirmado para *${dataHoraBR(v.agendadoPara)}*.${v.equipe ? '\nEquipe/veículo: ' + v.equipe + '.' : ''}\nQualquer dúvida, é só chamar.`,
+      remarcar: `${oi}\nSeu serviço ${pr} foi remarcado para *${dataHoraBR(v.agendadoPara)}*.${v.equipe ? '\nEquipe/veículo: ' + v.equipe + '.' : ''}`,
+      iniciar: `${oi}\nNossa equipe está a caminho para o serviço ${pr}.`,
+      concluir: `${oi}\nO serviço ${pr} foi concluído. Obrigado por escolher a MD Transportes!`,
+      posvenda: `${oi}\nComo foi o nosso serviço? Sua opinião nos ajuda muito.\nQuando precisar de novo, é só chamar aqui ou pedir pelo nosso app: ${new URL('app.html', location.href).href}`
+    }[acao];
+  }
+  async function executar(acao, p) {
+    const v = { valor: campo(p, 'valor'), cond: campo(p, 'cond'), agendadoPara: campo(p, 'agendadoPara'), equipe: String(campo(p, 'equipe')).trim() };
+    const erroEl = $('erroAcao'), avisa = t => { erroEl.textContent = t; erroEl.classList.remove('hidden'); };
+    if (acao === 'orcar' && !(Number(v.valor) > 0)) return avisa('Digite o valor do orçamento.');
+    if ((acao === 'agendar' || acao === 'remarcar') && !v.agendadoPara) return avisa('Escolha a data e a hora.');
+    const etapa = s => ({ status: s, etapaEm: serverTimestamp() });
+    const mud = {
+      orcar: { ...etapa('orcamento'), valor: Math.round(Number(v.valor) * 100) / 100 },
+      agendar: { ...etapa('agendado'), agendadoPara: v.agendadoPara, equipe: v.equipe },
+      remarcar: { agendadoPara: v.agendadoPara, equipe: v.equipe },
+      iniciar: etapa('andamento'), concluir: etapa('concluida'), posvenda: { posVenda: true },
+      cancelar: etapa('cancelada'), recusou: etapa('cancelada'), reabrir: etapa('nova'), lembrar: null
+    }[acao];
+    // Abre o WhatsApp primeiro (precisa ser no mesmo toque), depois salva a etapa
+    const texto = mensagem(acao, p, v), wa = waCliente(p);
+    if (texto && wa) {
+      const url = wa.split('?')[0] + '?text=' + encodeURIComponent(texto);
+      const jan = window.open(url, '_blank', 'noopener');
+      if (!jan) location.href = url;
+    }
+    if (mud) {
+      try { await updateDoc(doc(db, 'cotacoes', p.id), mud); delete pf[p.id]; }
+      catch (e) { avisa('Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão (publique as regras novas no Firebase).' : e.message)); }
+    }
   }
 
   function telaPedido(p) {
@@ -338,14 +463,17 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       </div>
 
       <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        <p class="font-bold">Status</p>
-        <div class="mt-2 grid grid-cols-2 gap-2">${Object.entries(STATUS).map(([k, l]) => `<button class="st min-h-[46px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}">${l}</button>`).join('')}</div>
+        ${cardEtapa(p)}
+        <details class="mt-4 border-t border-slate-100 pt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Mudar a etapa manualmente</summary>
+          <div class="mt-2 grid grid-cols-2 gap-2">${Object.entries(STATUS).map(([k, l]) => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}">${l}</button>`).join('')}</div>
+        </details>
         <label for="notas" class="mt-4 block font-bold">Anotações internas</label>
         <textarea id="notas" rows="3" maxlength="2000" class="field mt-2 text-sm" placeholder="Valor passado, data combinada, placa do caminhão…">${esc(rascunho[p.id] ?? p.notas ?? '')}</textarea>
         <div class="mt-2 flex items-center gap-3"><button id="salvarNotas" class="press min-h-[46px] rounded-xl bg-amber-500 px-5 text-sm font-bold text-white">Salvar anotação</button><span id="notaMsg" class="text-sm font-semibold text-emerald-700" role="status"></span></div>
       </div>
 
-      <button id="excluir" class="mt-4 min-h-[48px] w-full rounded-xl text-sm font-semibold ${confirmar === p.id ? 'bg-red-600 text-white' : 'text-red-600 ring-1 ring-red-200'}">${confirmar === p.id ? 'Toque de novo para excluir de vez' : 'Excluir pedido'}</button>
+      <button id="copiarClaude" class="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold ring-1 ring-slate-300"><i data-lucide="sparkles" class="h-4 w-4 text-amber-500"></i>Copiar pedido para o Claude (Pipeline MD)</button>
+      <button id="excluir" class="mt-3 min-h-[48px] w-full rounded-xl text-sm font-semibold ${confirmar === p.id ? 'bg-red-600 text-white' : 'text-red-600 ring-1 ring-red-200'}">${confirmar === p.id ? 'Toque de novo para excluir de vez' : 'Excluir pedido'}</button>
       <p id="erroAcao" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
     </section>`;
   }
@@ -423,8 +551,17 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     if (t.closest('#sair')) return signOut(auth);
     const id = location.hash.startsWith('#p-') ? location.hash.slice(3) : null;
     const erro = e => { const el = $('erroAcao'); if (el) { el.textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); el.classList.remove('hidden'); } };
+    const ac = t.closest('[data-acao]');
+    if (ac && id) { const p = pedidos.find(x => x.id === id); if (p) await executar(ac.dataset.acao, p); return; }
+    if (t.closest('#copiarClaude') && id) {
+      const p = pedidos.find(x => x.id === id); if (!p) return;
+      const det = Object.entries(p.detalhes || {}).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+      const txt = `Pipeline MD — pedido ${protocolo(p)}\nEtapa: ${STATUS[p.status] || p.status}\nServiço: ${p.servico}\nCliente: ${p.nome}\nRecebido: ${quando(p).toLocaleString('pt-BR')} pelo ${p.fonte === 'app' ? 'aplicativo' : 'site'}\n${p.origem ? 'Origem: ' + p.origem + '\n' : ''}${p.destino ? 'Destino: ' + p.destino + '\n' : ''}${det ? 'Detalhes:\n' + det + '\n' : ''}${p.valor ? 'Orçamento: ' + fmtR(p.valor) + '\n' : ''}${p.agendadoPara ? 'Agendado: ' + dataHoraBR(p.agendadoPara) + (p.equipe ? ' · ' + p.equipe : '') + '\n' : ''}Descrição: ${p.descricao || ''}${p.notas ? '\nAnotações: ' + p.notas : ''}`;
+      try { await navigator.clipboard.writeText(txt); t.closest('#copiarClaude').lastChild.textContent = 'Copiado! Cole no Claude'; } catch (e) { prompt('Copie o pedido:', txt); }
+      return;
+    }
     const st = t.closest('[data-status]');
-    if (st && id) { try { await updateDoc(doc(db, 'cotacoes', id), { status: st.dataset.status }); } catch (e) { erro(e); } return; }
+    if (st && id) { try { await updateDoc(doc(db, 'cotacoes', id), { status: st.dataset.status, etapaEm: serverTimestamp() }); } catch (e) { erro(e); } return; }
     if (t.closest('#salvarNotas') && id) {
       try { await updateDoc(doc(db, 'cotacoes', id), { notas: $('notas').value }); delete rascunho[id]; $('notaMsg').textContent = 'Salvo ✓'; } catch (e) { erro(e); } return;
     }
@@ -436,6 +573,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   document.addEventListener('input', ev => {
     if (ev.target.id === 'busca') { busca = ev.target.value; rota(true); }
     if (ev.target.id === 'notas' && location.hash.startsWith('#p-')) rascunho[location.hash.slice(3)] = ev.target.value;
+    if (ev.target.dataset?.pf && location.hash.startsWith('#p-')) { const id = location.hash.slice(3); (pf[id] = pf[id] || {})[ev.target.dataset.pf] = ev.target.value; }
   });
   document.addEventListener('submit', async ev => {
     if (ev.target.id !== 'formCfg') return;
