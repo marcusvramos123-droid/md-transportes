@@ -441,6 +441,7 @@ function desenharPasso() {
   $('wiz').innerHTML = `
     <div class="space-y-4">${corpo}</div>
     <p id="wizErro" class="mt-4 hidden rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></p>
+    ${passo === 2 ? '<p class="mt-4 text-center text-xs leading-relaxed text-slate-500">Usamos seus dados só para responder a esta cotação. <a href="privacidade.html" class="font-semibold text-amber-600 underline">Aviso de Privacidade</a></p>' : ''}
     <div class="mt-6 flex gap-2">
       ${passo > 0 ? `<button type="button" data-ir="${passo - 1}" class="min-h-[54px] rounded-2xl bg-white px-5 font-semibold ring-1 ring-slate-200">Voltar</button>` : ''}
       <button type="submit" id="btnAvancar" class="press flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl bg-amber-500 font-bold text-white">

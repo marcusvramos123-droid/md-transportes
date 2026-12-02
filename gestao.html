@@ -290,6 +290,16 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       .sort((a, b) => new Date(a.agendadoPara) - new Date(b.agendadoPara));
     const funil = ETAPAS.map(s => [s, s === 'concluida' ? pedidos.filter(p => p.status === s && doMes(desde(p))).length : n(s)]);
     const fmax = Math.max(1, ...funil.map(x => x[1]));
+    // Resultados dos últimos 30 dias: conversão, ticket médio e faturamento por serviço
+    const orc30 = pedidos.filter(p => Number(p.valor) > 0 && Date.now() - desde(p) < 30 * 864e5);
+    const fechados = orc30.filter(p => ['agendado', 'andamento', 'concluida'].includes(p.status));
+    const perdidos = orc30.filter(p => p.status === 'cancelada');
+    const decididos = fechados.length + perdidos.length;
+    const conversao = decididos ? Math.round(fechados.length / decididos * 100) : null;
+    const entregues30 = pedidos.filter(p => p.status === 'concluida' && Number(p.valor) > 0 && Date.now() - desde(p) < 30 * 864e5);
+    const ticket = entregues30.length ? entregues30.reduce((t, p) => t + Number(p.valor), 0) / entregues30.length : 0;
+    const fatServ = SERVICOS.map(([s, ic]) => [s, ic, entregues30.filter(p => p.servico === s).reduce((t, p) => t + Number(p.valor), 0)]).filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]);
+    const fsMax = Math.max(1, ...fatServ.map(x => x[2]));
     const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
     const titulo = atencao.length ? `${atencao.length} ${atencao.length > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
       : novos ? `${novos} ${novos > 1 ? 'pedidos novos' : 'pedido novo'} para orçar` : 'Tudo em dia por aqui';
@@ -317,6 +327,19 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     <section class="grid grid-cols-2 gap-3 px-4 pt-3">
       <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Faturado no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">${fmtR(faturado)}</p><p class="text-xs text-slate-500">pedidos entregues</p></div>
       <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">Em aberto</p><p class="mt-1 text-2xl font-extrabold text-amber-600 tabular-nums">${fmtR(aberto)}</p><p class="text-xs text-slate-500">orçados e agendados</p></div>
+    </section>
+
+    <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+      <h2 class="font-bold">Resultados</h2><p class="text-xs text-slate-500">Últimos 30 dias</p>
+      <div class="mt-3 grid grid-cols-2 gap-3">
+        <div class="rounded-xl bg-mist p-3"><p class="text-xs text-slate-500">Taxa de conversão</p><p class="mt-0.5 text-2xl font-extrabold tabular-nums text-navy-900">${conversao === null ? '—' : conversao + '%'}</p><p class="text-[11px] text-slate-500">${fechados.length} fechados · ${perdidos.length} perdidos</p></div>
+        <div class="rounded-xl bg-mist p-3"><p class="text-xs text-slate-500">Ticket médio</p><p class="mt-0.5 text-2xl font-extrabold tabular-nums text-navy-900">${entregues30.length ? fmtR(ticket) : '—'}</p><p class="text-[11px] text-slate-500">${entregues30.length} ${entregues30.length === 1 ? 'serviço entregue' : 'serviços entregues'}</p></div>
+      </div>
+      <p class="mt-4 text-sm font-semibold">Faturamento por serviço</p>
+      ${fatServ.length ? `<div class="mt-2 space-y-3">${fatServ.map(([s, ic, val]) => `
+        <div><div class="flex items-center justify-between text-sm"><span class="flex items-center gap-2 font-semibold"><i data-lucide="${ic}" class="h-4 w-4 text-emerald-600"></i>${esc(s)}</span><span class="font-bold tabular-nums">${fmtR(val)}</span></div>
+        <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-sky-100"><div class="h-full rounded-full bg-emerald-600" style="width:${val / fsMax * 100}%"></div></div></div>`).join('')}</div>`
+        : '<p class="mt-1 text-sm text-slate-500">Aparece aqui quando houver serviços entregues com valor.</p>'}
     </section>
 
     <section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
@@ -392,6 +415,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       </details>`;
     if (p.status === 'andamento') corpo = `
       <p class="mt-3 text-sm text-slate-600">Serviço em execução ${relativo(desde(p)).replace('há', 'desde há')}.</p>
+      ${lbl('Valor final cobrado (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
+      <p class="mt-1 text-xs text-slate-500">Já vem com o valor do orçamento. Mude se o cliente pagou outro valor.</p>
       ${bt('concluir', temWa ? 'Concluir e avisar o cliente' : 'Concluir serviço')}`;
     if (p.status === 'concluida') corpo = p.posVenda
       ? `<p class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><i data-lucide="check-circle-2" class="h-5 w-5"></i>Pedido entregue e pós-venda feito.</p>`
@@ -422,7 +447,9 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       orcar: { ...etapa('orcamento'), valor: Math.round(Number(v.valor) * 100) / 100 },
       agendar: { ...etapa('agendado'), agendadoPara: v.agendadoPara, equipe: v.equipe },
       remarcar: { agendadoPara: v.agendadoPara, equipe: v.equipe },
-      iniciar: etapa('andamento'), concluir: etapa('concluida'), posvenda: { posVenda: true },
+      iniciar: etapa('andamento'),
+      concluir: { ...etapa('concluida'), ...(Number(v.valor) >= 0 && v.valor !== '' && v.valor != null ? { valor: Math.round(Number(v.valor) * 100) / 100 } : {}) },
+      posvenda: { posVenda: true },
       cancelar: etapa('cancelada'), recusou: etapa('cancelada'), reabrir: etapa('nova'), lembrar: null
     }[acao];
     // Abre o WhatsApp no mesmo toque (senão o navegador bloqueia) e salva a etapa.
