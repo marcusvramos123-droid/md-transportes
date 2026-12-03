@@ -505,6 +505,7 @@ async function enviar() {
   const novo = window.MD_novoProtocolo ? window.MD_novoProtocolo() : null;
   const protocolo = novo ? novo.codigo : 'MD-' + Date.now().toString(36).slice(-6).toUpperCase();
   let salvo = false;
+  try { window.MD_evento && window.MD_evento('generate_lead', { servico: s.opt }); } catch (e) {}
   if (window.MD_salvarCotacao && novo) {
     try {
       await Promise.race([
@@ -650,5 +651,6 @@ rota();
     } catch (e) { console.warn('Firebase indisponível — o app segue funcionando pelo WhatsApp.', e); }
   }
 </script>
+<script type="module" src="analytics.js"></script>
 </body>
 </html>

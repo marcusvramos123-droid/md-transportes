@@ -589,6 +589,7 @@
     // 1) Salva no banco de dados (Firebase) em segundo plano, se estiver configurado
     // O protocolo é criado antes do envio: o mesmo número vai no WhatsApp e aparece no app do dono (MD Gestão)
     const protocolo = window.MD_novoProtocolo ? window.MD_novoProtocolo() : null;
+    try { window.MD_evento && window.MD_evento('generate_lead', { servico: dados.servico }); } catch (e) {}
     let salvando = Promise.resolve();
     if (window.MD_salvarCotacao && protocolo) {
       salvando = window.MD_salvarCotacao(dados, protocolo).catch(e => console.warn('Cotação não salva no banco:', e));
@@ -657,5 +658,6 @@
     }
   }
 </script>
+<script type="module" src="analytics.js"></script>
 </body>
 </html>
