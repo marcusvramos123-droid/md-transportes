@@ -393,12 +393,12 @@
       </div>
 
       <div class="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
-        <a id="lojaGoogle" aria-disabled="true" hidden class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
+        <a id="lojaGoogle" aria-disabled="true" class="loja hidden min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
           <i data-lucide="play" class="h-7 w-7 shrink-0"></i>
           <span class="flex-1 leading-tight"><span class="block text-[11px] text-white/70">Disponível no</span><span class="block whitespace-nowrap text-lg font-bold">Google Play</span></span>
           <span class="em-breve shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold">Em breve</span>
         </a>
-        <a id="lojaApple" aria-disabled="true" hidden class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
+        <a id="lojaApple" aria-disabled="true" class="loja hidden min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
           <i data-lucide="smartphone" class="h-7 w-7 shrink-0"></i>
           <span class="flex-1 leading-tight"><span class="block text-[11px] text-white/70">Baixar na</span><span class="block whitespace-nowrap text-lg font-bold">App Store</span></span>
           <span class="em-breve shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold">Em breve</span>
@@ -548,7 +548,7 @@
       const a = document.getElementById(id);
       if (!a || typeof url !== 'string' || !/^https:\/\//.test(url.trim())) return;
       a.href = url.trim(); a.target = '_blank'; a.rel = 'noopener';
-      a.removeAttribute('aria-disabled'); a.hidden = false; a.classList.remove('opacity-60'); a.classList.add('hover:bg-navy-800');
+      a.removeAttribute('aria-disabled'); a.classList.remove('hidden'); a.classList.add('flex'); a.classList.remove('opacity-60'); a.classList.add('hover:bg-navy-800');
       a.querySelector('.em-breve')?.remove();
     });
   }
