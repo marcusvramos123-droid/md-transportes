@@ -641,7 +641,7 @@
      - Lê as informações editáveis do documento "config/site"
      Se o firebase-config.js ainda não foi preenchido, o site funciona normalmente só com o WhatsApp. -->
 <script type="module">
-  import { firebaseConfig, protegerApp } from './firebase-config.js';
+  import { firebaseConfig, protegerApp, avisarDono } from './firebase-config.js';
 
   if (firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('COLE')) {
     try {
@@ -663,7 +663,7 @@
         status: 'nova',
         fonte: 'site',
         createdAt: serverTimestamp()
-      });
+      }).then(() => avisarDono(p.ref.id, d.servico));
 
       const snap = await getDoc(doc(db, 'config', 'site'));
       if (snap.exists()) window.MD_aplicarConfig(snap.data());

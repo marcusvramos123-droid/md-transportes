@@ -1,6 +1,6 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-v14';
+const VERSAO = 'md-app-v16';
 const ARQUIVOS = ['app.html', 'firebase-config.js', 'analytics.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo-compass.svg', 'icons/logo-md.png',
   'gestao.html', 'equipe.html', 'manifest-gestao.webmanifest', 'icons/gestao-192.png', 'icons/gestao-apple-touch.png', 'vendor/tailwind-3.4.17.js', 'vendor/lucide-0.460.0.min.js'];
 
@@ -38,6 +38,15 @@ self.addEventListener('fetch', e => {
 });
 
 // Toque na notificação de "novo pedido" (app MD Gestão): abre o pedido
+// Alerta de novo pedido que chega com o app fechado (Web Push enviado pela Netlify)
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Novo pedido na MD', {
+    body: d.corpo || 'Toque para abrir o MD Gestão', tag: d.tag || 'md-pedido', renotify: true,
+    icon: 'icons/gestao-192.png', badge: 'icons/gestao-192.png', vibrate: [200, 100, 200], data: { url: d.url || 'gestao.html#pedidos' }
+  }).then(() => self.navigator?.setAppBadge?.().catch(() => {})));
+});
+
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || 'gestao.html', self.registration.scope).href;

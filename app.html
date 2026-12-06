@@ -637,7 +637,7 @@ rota();
 
 <!-- ===================== BANCO DE DADOS (Firebase) — mesmo projeto do site ===================== -->
 <script type="module">
-  import { firebaseConfig, protegerApp } from './firebase-config.js';
+  import { firebaseConfig, protegerApp, avisarDono } from './firebase-config.js';
   if (firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('COLE')) {
     try {
       const V = '10.12.2';
@@ -654,6 +654,7 @@ rota();
           descricao: d.descricao.slice(0, 2000), detalhes: d.detalhes,
           status: 'nova', fonte: 'app', createdAt: serverTimestamp()
         });
+        avisarDono(p.ref.id, d.servico);
         return p.ref.id;
       };
 

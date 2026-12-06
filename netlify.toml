@@ -1,7 +1,12 @@
 # Configuração da Netlify: site estático, publicado direto da raiz do repositório.
 [build]
-  publish = "."
-  command = ""
+  # Copia só os arquivos do site para a pasta publicada (código das funções, regras e testes ficam fora)
+  command = "rm -rf _site && mkdir _site && cp -r *.html *.js *.webmanifest robots.txt sitemap.xml icons img vendor _site/"
+  publish = "_site"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
 
 # O service worker e a configuração do Firebase nunca ficam presos em cache:
 # assim os celulares recebem as atualizações do site e dos apps logo.

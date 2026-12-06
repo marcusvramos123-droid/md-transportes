@@ -1,0 +1,11 @@
+{
+  "name": "md-transportes",
+  "private": true,
+  "type": "module",
+  "description": "Site e apps da MD Transportes. As funções da Netlify (pasta netlify/functions) mandam o alerta de novo pedido para o celular do dono, mesmo com o app fechado.",
+  "dependencies": {
+    "@netlify/blobs": "^8.2.0",
+    "jose": "^5.9.6",
+    "web-push": "^3.6.7"
+  }
+}
