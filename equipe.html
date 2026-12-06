@@ -114,7 +114,7 @@ const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {
 const show = v => ['vLogin', 'vApp', 'vSemAcesso'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
 const z = n => String(n).padStart(2, '0');
 const diaDe = d => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
-const hoje = () => diaDe(new Date());
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());   // AAAA-MM-DD em Manaus
 const hora = t => { const d = t?.toDate ? t.toDate() : (t ? new Date(t) : null); return d ? `${z(d.getHours())}:${z(d.getMinutes())}` : 'enviando…'; };
 let toastT;
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.remove('off'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('off'), 3200); };
@@ -299,7 +299,7 @@ document.addEventListener('click', async ev => {
       await setDoc(doc(collection(db, 'ponto')), dados);
       bip(); toast(`${tipo === 'entrada' ? 'Entrada' : 'Saída'} registrada${g ? '' : ' (sem localização — ative o GPS)'}.`);
       if ($('onde')) $('onde').value = '';
-    } catch (e) { toast('Não foi possível registrar: ' + (e.code === 'permission-denied' ? 'acesso não liberado.' : 'tente de novo.')); }
+    } catch (e) { toast('Não foi possível registrar: ' + (e.code === 'permission-denied' ? 'confira se a data e a hora do celular estão certas (automáticas) ou fale com o escritório.' : 'tente de novo.')); }
     enviando = false; rota(true);
     return;
   }
@@ -370,6 +370,5 @@ async function fecharLeitor() {
 $('fecharLeitor').addEventListener('click', fecharLeitor);
 $('formChave').addEventListener('submit', async ev => { ev.preventDefault(); if (await somarNota($('chaveManual').value)) $('chaveManual').value = ''; });
 </script>
-<script type="module" src="analytics.js"></script>
 </body>
 </html>

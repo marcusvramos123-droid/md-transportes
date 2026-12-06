@@ -26,16 +26,21 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self), geolocation=(self), microphone=(), payment=()"
     Strict-Transport-Security = "max-age=31536000"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
 # Áreas restritas não podem ser abertas dentro de outro site
 [[headers]]
   for = "/admin.html"
   [headers.values]
     X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; img-src 'self' data: blob:"
 [[headers]]
   for = "/gestao.html"
   [headers.values]
     X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; img-src 'self' data: blob:"
 [[headers]]
   for = "/equipe.html"
   [headers.values]
     X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; img-src 'self' data: blob:"

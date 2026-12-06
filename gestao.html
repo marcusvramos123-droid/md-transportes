@@ -560,7 +560,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   /* =================== EQUIPE: ponto, entregas e pessoas =================== */
   const DOMINIO_EQ = '@equipe.mdtransportes.com.br';
   const zz = n => String(n).padStart(2, '0');
-  const diaHoje = () => { const d = new Date(); return `${d.getFullYear()}-${zz(d.getMonth() + 1)}-${zz(d.getDate())}`; };
+  const diaHoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());
   const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
   const ms = t => t?.toMillis ? t.toMillis() : Date.now();
   const fmtCnpj = c => c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : (c || '');
@@ -570,7 +570,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     if (eqDiaOuvido === eqDia) return;
     eqDiaOuvido = eqDia; eqParadas.forEach(f => f()); eqParadas = [];
     const re = () => { if (location.hash.startsWith('#equipe')) rota(true); };
-    eqParadas.push(onSnapshot(query(collection(db, 'ponto'), where('dia', '==', eqDia)), s => { eqPontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)); re(); }, e => console.warn(e)));
+    eqParadas.push(onSnapshot(query(collection(db, 'ponto'), where('dia', '==', eqDia), limit(400)), s => { eqPontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)); re(); }, e => console.warn(e)));
     eqParadas.push(onSnapshot(query(collection(db, 'entregas'), orderBy('coletadaEm', 'desc'), limit(80)), s => { eqEntregas = s.docs.map(d => ({ id: d.id, ...d.data() })); re(); }, e => console.warn(e)));
     eqParadas.push(onSnapshot(collection(db, 'equipe'), s => { eqPessoas = s.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome))); re(); }, e => console.warn(e)));
   }
@@ -657,7 +657,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     const fim = new Date(Number(a), Number(m), 0).getDate();
     const s = await getDocs(query(collection(db, 'ponto'), where('dia', '>=', `${a}-${m}-01`), where('dia', '<=', `${a}-${m}-${zz(fim)}`)));
     const regs = s.docs.map(d => d.data()).sort((x, y) => String(x.nome).localeCompare(String(y.nome)) || ms(x.createdAt) - ms(y.createdAt));
-    const cel = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const cel = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const linhas = [['Data', 'Funcionário', 'Tipo', 'Hora', 'Local informado', 'Horas (na saída)', 'Mapa'].map(cel).join(';')];
     let ini = {};
     regs.forEach(r => {
