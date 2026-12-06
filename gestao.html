@@ -234,6 +234,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   function alertar(novos) {
     const p = novos[0];
     $('toastTxt').textContent = `${p.servico} · ${p.nome}`;
+    $('toast').querySelector('.text-md-red').textContent = 'Novo pedido';
     $('toastSub').textContent = `${protocolo(p)}${novos.length > 1 ? ` e mais ${novos.length - 1}` : ''} · toque para abrir`;
     $('toast').dataset.id = p.id;
     $('toast').classList.remove('off');
@@ -246,7 +247,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
       }));
     }
   }
-  $('toast').addEventListener('click', () => { $('toast').classList.add('off'); location.hash = 'p-' + $('toast').dataset.id; });
+  $('toast').addEventListener('click', () => { $('toast').classList.add('off'); location.hash = $('toast').dataset.id ? 'p-' + $('toast').dataset.id : 'ajustes'; });
   // Alerta com o app FECHADO: inscreve este celular no Web Push (grátis, pelas funções da Netlify)
   const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
   async function inscreverPush() {
@@ -266,6 +267,26 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     rota(true);
   }
   $('btnAlertas').addEventListener('click', () => { if (!alertasLigados()) { ligarAlertas(); return; } filtro = 'nova'; if (location.hash === '#pedidos') rota(true); else location.hash = 'pedidos'; });
+
+  /* ---------------- backup grátis ---------------- */
+  async function fazerBackup() {
+    const msg = $('bkMsg'), fotos = $('bkFotos')?.checked;
+    msg.textContent = 'Juntando os dados…';
+    try {
+      const conv = v => v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v;
+      const pega = async nome => (await getDocs(collection(db, nome))).docs.map(d => {
+        const o = { id: d.id }; for (const [k, v] of Object.entries(d.data())) { if (k === 'foto' && !fotos) continue; o[k] = conv(v); } return o; });
+      const dados = { geradoEm: new Date().toISOString(), sistema: 'MD Transportes', fotosIncluidas: !!fotos };
+      for (const c of ['cotacoes', 'equipe', 'ponto', 'entregas', 'config']) dados[c] = await pega(c);
+      const blob = new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `backup-MD-${new Date().toISOString().slice(0, 10)}${fotos ? '-com-fotos' : ''}.json`; a.click();
+      store.set('md_backup', Date.now());
+      msg.textContent = `✓ Backup baixado: ${dados.cotacoes.length} pedidos, ${dados.ponto.length} pontos, ${dados.entregas.length} entregas.`;
+    } catch (e) { msg.textContent = 'Não foi possível: ' + (e.code || e.message); }
+  }
+  // Lembrete semanal de backup
+  setTimeout(() => { const u = store.get('md_backup', 0); if (auth.currentUser && Date.now() - u > 7 * 864e5) { $('toastSub').textContent = 'Ajustes → Baixar backup agora'; $('toastTxt').textContent = 'Lembrete: faça o backup da semana'; $('toast').querySelector('.text-md-red').textContent = 'Backup'; $('toast').dataset.id = ''; $('toast').classList.remove('off'); setTimeout(() => $('toast').classList.add('off'), 8000); } }, 8000);
 
   /* ---------------- telas ---------------- */
   const cardPedido = p => `
@@ -545,6 +566,14 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
         </div>
       </div>
 
+      <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <p class="font-bold">Backup (cópia de segurança)</p>
+        <p class="mt-1 text-sm text-slate-600">Baixa uma cópia de tudo: pedidos, equipe, ponto e entregas. Guarde no Google Drive ou no computador. ${(() => { const u = store.get('md_backup', 0); return u ? 'Último backup: ' + new Date(u).toLocaleDateString('pt-BR') + '.' : '<b class="text-md-red">Nenhum backup feito ainda.</b>'; })()}</p>
+        <label class="mt-3 flex min-h-[44px] items-center gap-2 text-sm"><input id="bkFotos" type="checkbox" class="h-5 w-5"> Incluir fotos (arquivo bem maior)</label>
+        <button id="btnBackup" class="mt-2 min-h-[44px] w-full rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Baixar backup agora</button>
+        <p id="bkMsg" class="mt-2 text-sm font-semibold" role="status"></p>
+      </div>
+
       <form id="formCfg" class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
         <p class="font-bold">Informações do site e do app</p>
         <p class="mt-1 text-sm text-slate-600">O que você salvar aqui muda no site e no app dos clientes na hora.</p>
@@ -738,6 +767,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     const fb = t.closest('[data-filtro]'); if (fb) { filtro = fb.dataset.filtro; rota(true); return; }
     if (t.closest('#btnLigarAlertas')) return ligarAlertas();
     if (t.closest('#testarAlerta')) return bip();
+    if (t.closest('#btnBackup')) return fazerBackup();
     if (t.closest('#desligarAlertas')) { store.set('md_alertas', false); return rota(true); }
     if (t.closest('#sair')) return signOut(auth);
     const id = location.hash.startsWith('#p-') ? location.hash.slice(3) : null;
