@@ -74,6 +74,15 @@
     </nav>
   </div>
 
+  <!-- Dono logado abrindo o app da equipe -->
+  <section id="vDono" class="hidden flex-1 p-6 pt-16 text-center">
+    <img src="icons/logo-md.png" alt="MD Transportes" height="48" style="height:48px;width:auto" class="mx-auto">
+    <h1 class="mt-8 text-xl font-bold">Você está logado como dono</h1>
+    <p class="mt-2 text-slate-600">Este é o app da equipe (ponto e entregas). Para testar como funcionário, saia e entre com o usuário dele.</p>
+    <a href="gestao.html" class="mt-6 flex min-h-[52px] items-center justify-center rounded-xl bg-amber-500 font-bold text-white">Ir para o MD Gestão</a>
+    <button id="sairDono" class="mt-3 min-h-[52px] w-full rounded-xl font-semibold text-amber-600 ring-1 ring-sky-200">Sair e entrar como funcionário</button>
+  </section>
+
   <!-- Sem acesso -->
   <section id="vSemAcesso" class="hidden flex-1 p-6 pt-16 text-center">
     <img src="icons/logo-md.png" alt="MD Transportes" height="48" style="height:48px;width:auto" class="mx-auto">
@@ -111,7 +120,7 @@ import { firebaseConfig, ADMINS, protegerApp } from './firebase-config.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {} };
-const show = v => ['vLogin', 'vApp', 'vSemAcesso'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
+const show = v => ['vLogin', 'vApp', 'vSemAcesso', 'vDono'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
 const z = n => String(n).padStart(2, '0');
 const diaDe = d => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());   // AAAA-MM-DD em Manaus
@@ -180,12 +189,12 @@ $('loginForm').addEventListener('submit', async ev => {
   catch (e) { m.textContent = e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'Usuário ou senha incorretos.'; m.className = 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700'; }
 });
 const sair = () => { try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
-$('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair);
+$('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair); $('sairDono').addEventListener('click', () => { try { localStorage.removeItem('md_dono'); } catch (e) {} signOut(auth); });
 
 onAuthStateChanged(auth, async user => {
   paradas.forEach(f => f()); paradas = [];
   if (!user) { try { localStorage.removeItem('md_equipe'); } catch (e) {} show('vLogin'); return; }
-  if ((ADMINS || []).includes((user.email || '').toLowerCase())) { location.replace('gestao.html'); return; }
+  if ((ADMINS || []).includes((user.email || '').toLowerCase())) { show('vDono'); return; }
   eu = user;
   try { const s = await getDoc(doc(db, 'equipe', user.uid)); perfil = s.exists() ? s.data() : null; } catch (e) { perfil = null; }
   if (!perfil || perfil.ativo === false) { show('vSemAcesso'); return; }
