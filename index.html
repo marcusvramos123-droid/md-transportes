@@ -4,8 +4,20 @@
 <meta charset="UTF-8">
 <meta name="theme-color" content="#e6f1fa">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MD Transportes | Manaus</title>
-<meta name="description" content="MD Transportes: coletas e entregas, armazenamento, carga e descarga, mão de obra e viagens em Manaus/AM e região. Cotação rápida pelo WhatsApp (92) 99523-0399.">
+<title>Fretes, Mudanças e Armazenamento em Manaus | MD Transportes</title>
+<meta name="description" content="MD Transportes em Manaus/AM: fretes, mudanças, coleta e entrega, armazenamento, carga e descarga e mão de obra. Cotação rápida pelo WhatsApp (92) 99523-0399.">
+<link rel="canonical" href="https://bright-klepon-70c3d3.netlify.app/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="MD Transportes">
+<meta property="og:title" content="MD Transportes — Fretes, mudanças e armazenamento em Manaus">
+<meta property="og:description" content="Coleta e entrega, armazenamento, carga e descarga, mão de obra e viagens. Peça sua cotação pelo WhatsApp.">
+<meta property="og:url" content="https://bright-klepon-70c3d3.netlify.app/">
+<meta property="og:image" content="https://bright-klepon-70c3d3.netlify.app/icons/icon-1024-lojas.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"MovingCompany","name":"MD Transportes","legalName":"M. A. D. da R. Junior","taxID":"46.256.669/0001-40","url":"https://bright-klepon-70c3d3.netlify.app/","logo":"https://bright-klepon-70c3d3.netlify.app/icons/logo-md.png","image":"https://bright-klepon-70c3d3.netlify.app/icons/icon-1024-lojas.png","telephone":"+55-92-99523-0399","address":{"@type":"PostalAddress","streetAddress":"Avenida do Futuro, 1061 - Tarumã","addressLocality":"Manaus","addressRegion":"AM","postalCode":"69041-005","addressCountry":"BR"},"areaServed":[{"@type":"City","name":"Manaus"},{"@type":"State","name":"Amazonas"}],"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"08:00","closes":"18:00"}],"priceRange":"$$","sameAs":["https://wa.me/5592995230399"]}
+</script>
 
 <!-- Fonte: Montserrat -->
 <link rel="icon" type="image/svg+xml" href="icons/logo-compass.svg">
@@ -302,6 +314,7 @@
           </div>
           <div>
             <label for="whats" class="mb-1.5 block text-sm font-semibold">WhatsApp para retorno</label>
+            <input id="empresaSite" name="empresa_site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
             <input id="whats" name="whats" class="field" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(92) 9____-____">
           </div>
           <div>
@@ -380,12 +393,12 @@
       </div>
 
       <div class="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
-        <a id="lojaGoogle" aria-disabled="true" class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
+        <a id="lojaGoogle" aria-disabled="true" hidden class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
           <i data-lucide="play" class="h-7 w-7 shrink-0"></i>
           <span class="flex-1 leading-tight"><span class="block text-[11px] text-white/70">Disponível no</span><span class="block whitespace-nowrap text-lg font-bold">Google Play</span></span>
           <span class="em-breve shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold">Em breve</span>
         </a>
-        <a id="lojaApple" aria-disabled="true" class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
+        <a id="lojaApple" aria-disabled="true" hidden class="loja flex min-h-[60px] w-full max-w-[300px] items-center gap-3 rounded-xl bg-navy-900 px-4 text-left text-white opacity-60">
           <i data-lucide="smartphone" class="h-7 w-7 shrink-0"></i>
           <span class="flex-1 leading-tight"><span class="block text-[11px] text-white/70">Baixar na</span><span class="block whitespace-nowrap text-lg font-bold">App Store</span></span>
           <span class="em-breve shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold">Em breve</span>
@@ -535,7 +548,7 @@
       const a = document.getElementById(id);
       if (!a || typeof url !== 'string' || !/^https:\/\//.test(url.trim())) return;
       a.href = url.trim(); a.target = '_blank'; a.rel = 'noopener';
-      a.removeAttribute('aria-disabled'); a.classList.remove('opacity-60'); a.classList.add('hover:bg-navy-800');
+      a.removeAttribute('aria-disabled'); a.hidden = false; a.classList.remove('opacity-60'); a.classList.add('hover:bg-navy-800');
       a.querySelector('.em-breve')?.remove();
     });
   }
@@ -591,7 +604,8 @@
     const protocolo = window.MD_novoProtocolo ? window.MD_novoProtocolo() : null;
     try { window.MD_evento && window.MD_evento('generate_lead', { servico: dados.servico }); } catch (e) {}
     let salvando = Promise.resolve();
-    if (window.MD_salvarCotacao && protocolo) {
+    const robo = !!(document.getElementById('empresaSite') || {}).value;   // campo invisível: só robô preenche
+    if (window.MD_salvarCotacao && protocolo && !robo) {
       salvando = window.MD_salvarCotacao(dados, protocolo).catch(e => console.warn('Cotação não salva no banco:', e));
     }
 

@@ -1,8 +1,8 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-v11';
+const VERSAO = 'md-app-v12';
 const ARQUIVOS = ['app.html', 'firebase-config.js', 'analytics.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo-compass.svg', 'icons/logo-md.png',
-  'gestao.html', 'manifest-gestao.webmanifest', 'icons/gestao-192.png', 'icons/gestao-apple-touch.png'];
+  'gestao.html', 'equipe.html', 'manifest-gestao.webmanifest', 'icons/gestao-192.png', 'icons/gestao-apple-touch.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
@@ -19,18 +19,18 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   // Banco de dados e login: sempre online (o próprio Firebase cuida disso)
-  if (/firestore|googleapis\.com\/(identitytoolkit|securetoken)/.test(url.href)) return;
+  if (/firestore\.googleapis\.com|googleapis\.com\/(identitytoolkit|securetoken)|googletagmanager|google-analytics/.test(url.href)) return;
 
   // Páginas: tenta a versão mais nova; sem internet, usa a guardada
   if (req.mode === 'navigate' || url.pathname.endsWith('firebase-config.js')) {
-    e.respondWith(fetch(req).then(r => { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(req, copia)); return r; })
-      .catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('app.html') : r))));
+    e.respondWith(fetch(req).then(r => { if (r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(req, copia)); } return r; })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' && /app\.html|\/$/.test(url.pathname) ? caches.match('app.html') : r))));
     return;
   }
   // Demais arquivos (estilos, ícones, fontes, bibliotecas): usa o guardado e atualiza em segundo plano
   e.respondWith(caches.match(req).then(guardado => {
     const rede = fetch(req).then(r => {
-      if (r && (r.ok || r.type === 'opaque')) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(req, copia)); }
+      if (r && r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(req, copia)); }
       return r;
     }).catch(() => guardado);
     return guardado || rede;

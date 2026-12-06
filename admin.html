@@ -156,7 +156,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
   const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } =
     await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp } =
+  const { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp, limit } =
     await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
 
   const app = initializeApp(firebaseConfig);
@@ -206,7 +206,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
 
   /* ---------------- Cotações (tempo real) ---------------- */
   function ouvirCotacoes() {
-    const q = query(collection(db, 'cotacoes'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'cotacoes'), orderBy('createdAt', 'desc'), limit(500));
     pararLista = onSnapshot(q, snap => {
       $('permErro').classList.add('hidden');
       cotacoes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -328,7 +328,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   $('btnCsv').addEventListener('click', () => {
     const cols = [['Data', c => dataBR(c.createdAt)], ['Nome/Empresa', c => c.nome], ['Contato', c => c.contato], ['E-mail', c => c.email], ['Origem do pedido', c => c.fonte === 'app' ? 'App' : 'Site'], ['Serviço', c => c.servico],
       ['Origem', c => c.origem], ['Destino', c => c.destino], ['Descrição', c => c.descricao], ['Detalhes', c => Object.entries(c.detalhes || {}).map(([k, v]) => k + ': ' + v).join(' | ')], ['Status', c => STATUS[c.status] || c.status], ['Valor', c => c.valor ? String(c.valor).replace('.', ',') : ''], ['Agendado', c => c.agendadoPara || ''], ['Equipe', c => c.equipe || ''], ['Anotações', c => c.notas]];
-    const cel = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const cel = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const csv = '﻿' + [cols.map(c => cel(c[0])).join(';'), ...filtradas().map(r => cols.map(c => cel(c[1](r))).join(';'))].join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
