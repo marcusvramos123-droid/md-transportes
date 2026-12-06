@@ -1,0 +1,19 @@
+{
+  "id": "/equipe.html",
+  "name": "MD Equipe — Ponto e Entregas",
+  "short_name": "MD Equipe",
+  "description": "App dos funcionários da MD Transportes: ponto com foto e entregas com canhoto.",
+  "lang": "pt-BR",
+  "start_url": "/equipe.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#e6f1fa",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icons/equipe-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/equipe-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/equipe-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

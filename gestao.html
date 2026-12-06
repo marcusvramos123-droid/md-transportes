@@ -182,7 +182,13 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     if (parar) { parar(); parar = null; }
     try { user ? localStorage.setItem('md_dono', '1') : localStorage.removeItem('md_dono'); } catch (e) {}
     if (!user) { show('vLogin'); return; }
-    if (!(ADMINS || []).includes((user.email || '').toLowerCase())) { try { localStorage.removeItem('md_dono'); } catch (e) {} location.replace('equipe.html'); return; }
+    if (!(ADMINS || []).includes((user.email || '').toLowerCase())) {
+      // Login de funcionário: não entra no MD Gestão; ele usa o app MD Equipe (login separado)
+      try { localStorage.removeItem('md_dono'); } catch (e) {}
+      signOut(auth); show('vLogin');
+      const m = $('loginMsg'); if (m) { m.innerHTML = 'Esse login é de funcionário. Use o app <a href="equipe.html" class="font-bold underline">MD Equipe</a>.'; m.className = 'rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800'; m.classList.remove('hidden'); }
+      return;
+    }
     show('vApp'); conhecidos = null; ouvir(); rota(); icons();
     if (alertasLigados()) inscreverPush().then(() => { if (location.hash === '#ajustes') rota(true); });
   });
