@@ -11,3 +11,6 @@ export const firebaseConfig = {
   messagingSenderId: "888788545624",
   appId: "1:888788545624:web:823219691e24e0b08a1a2d"
 };
+
+// E-mails de quem é dono/administrador (entram no MD Gestão). Os mesmos estão no firestore.rules.
+export const ADMINS = ['marcusvramos321@gmail.com'];

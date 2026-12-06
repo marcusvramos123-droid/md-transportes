@@ -99,9 +99,10 @@
     <main id="tela" class="flex-1 pb-28"></main>
 
     <nav class="safe-bottom fixed bottom-0 left-1/2 z-40 w-full max-w-[520px] -translate-x-1/2 border-t border-slate-200 bg-white/95 backdrop-blur" aria-label="Navegação">
-      <div class="grid grid-cols-3 text-[11px] font-semibold text-slate-500">
+      <div class="grid grid-cols-4 text-[11px] font-semibold text-slate-500">
         <a href="#inicio" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="inicio"><i data-lucide="layout-dashboard" class="h-6 w-6"></i>Início<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
         <a href="#pedidos" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="pedidos"><i data-lucide="inbox" class="h-6 w-6"></i>Pedidos<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
+        <a href="#equipe" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="equipe"><i data-lucide="hard-hat" class="h-6 w-6"></i>Equipe<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
         <a href="#ajustes" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="ajustes"><i data-lucide="settings" class="h-6 w-6"></i>Ajustes<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
       </div>
     </nav>
@@ -115,7 +116,7 @@
 </div>
 
 <script type="module">
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, ADMINS } from './firebase-config.js';
 
 /* ---------------- utilidades ---------------- */
 const $ = id => document.getElementById(id);
@@ -154,8 +155,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
 } else {
   const V = '10.12.2';
   const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-  const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const { getFirestore, collection, query, orderBy, limit, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, createUserWithEmailAndPassword } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+  const { getFirestore, collection, query, orderBy, limit, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp, where, getDocs } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app), db = getFirestore(app);
 
@@ -181,6 +182,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     if (parar) { parar(); parar = null; }
     try { user ? localStorage.setItem('md_dono', '1') : localStorage.removeItem('md_dono'); } catch (e) {}
     if (!user) { show('vLogin'); return; }
+    if (!(ADMINS || []).includes((user.email || '').toLowerCase())) { try { localStorage.removeItem('md_dono'); } catch (e) {} location.replace('equipe.html'); return; }
     show('vApp'); conhecidos = null; ouvir(); rota(); icons();
   });
 
@@ -555,12 +557,155 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   }
 
   /* ---------------- navegação ---------------- */
+  /* =================== EQUIPE: ponto, entregas e pessoas =================== */
+  const DOMINIO_EQ = '@equipe.mdtransportes.com.br';
+  const zz = n => String(n).padStart(2, '0');
+  const diaHoje = () => { const d = new Date(); return `${d.getFullYear()}-${zz(d.getMonth() + 1)}-${zz(d.getDate())}`; };
+  const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
+  const ms = t => t?.toMillis ? t.toMillis() : Date.now();
+  const fmtCnpj = c => c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : (c || '');
+  const mapa = x => x.lat ? `<a href="https://www.google.com/maps?q=${Number(x.lat)},${Number(x.lng)}" target="_blank" rel="noopener" class="font-semibold text-amber-600 underline">ver no mapa</a>` : '<span class="text-slate-400">sem localização</span>';
+  let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '';
+  function ouvirEquipe() {
+    if (eqDiaOuvido === eqDia) return;
+    eqDiaOuvido = eqDia; eqParadas.forEach(f => f()); eqParadas = [];
+    const re = () => { if (location.hash.startsWith('#equipe')) rota(true); };
+    eqParadas.push(onSnapshot(query(collection(db, 'ponto'), where('dia', '==', eqDia)), s => { eqPontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)); re(); }, e => console.warn(e)));
+    eqParadas.push(onSnapshot(query(collection(db, 'entregas'), orderBy('coletadaEm', 'desc'), limit(80)), s => { eqEntregas = s.docs.map(d => ({ id: d.id, ...d.data() })); re(); }, e => console.warn(e)));
+    eqParadas.push(onSnapshot(collection(db, 'equipe'), s => { eqPessoas = s.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.nome).localeCompare(String(b.nome))); re(); }, e => console.warn(e)));
+  }
+  const horasDe = lista => {           // soma entrada → saída
+    let tot = 0, ini = null;
+    lista.forEach(p => { if (p.tipo === 'entrada') ini = ms(p.createdAt); else if (ini) { tot += ms(p.createdAt) - ini; ini = null; } });
+    return { tot: tot + (ini !== null && eqDia === diaHoje() ? Date.now() - ini : 0), aberto: ini !== null };
+  };
+  const fmtH = m => { const t = Math.round(m / 60000); return `${Math.floor(t / 60)}h${zz(t % 60)}`; };
+  function telaEquipe(sub) {
+    const abas = [['equipe', 'Ponto', 'clock'], ['equipe-entregas', 'Entregas', 'package-check'], ['equipe-pessoas', 'Pessoas', 'users']];
+    const topo = `<div class="grid grid-cols-3 gap-2 px-4 pt-4">${abas.map(([h, t, ic]) => `<a href="#${h}" class="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-sm font-bold ${sub === h ? 'bg-amber-500 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}"><i data-lucide="${ic}" class="h-4 w-4"></i>${t}</a>`).join('')}</div>`;
+    if (sub === 'equipe-entregas') {
+      const lista = eqEntregas.filter(n => n.status === eqFiltro);
+      const nRota = eqEntregas.filter(n => n.status === 'rota').length;
+      return topo + `<section class="p-4">
+        <div class="grid grid-cols-2 gap-2">${[['rota', `Em rota (${nRota})`], ['entregue', 'Entregues']].map(([k, t]) => `<button data-eqf="${k}" class="min-h-[44px] rounded-xl text-sm font-bold ${eqFiltro === k ? 'bg-navy-900 text-white' : 'bg-white ring-1 ring-slate-200'}">${t}</button>`).join('')}</div>
+        ${lista.length ? `<ul class="mt-3 space-y-3">${lista.map(n => `
+          <li class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><div class="flex items-start gap-3">
+            <div class="flex-1"><p class="font-bold">NF ${esc(n.numero)}${n.serie ? ' · série ' + esc(n.serie) : ''}</p>
+            <p class="text-xs text-slate-500">Emitente ${esc(fmtCnpj(n.cnpj))}</p>
+            <p class="mt-1 text-sm">Motorista: <b>${esc(n.nome)}</b></p>
+            <p class="text-xs text-slate-500">Coletada ${n.coletadaEm?.toDate ? n.coletadaEm.toDate().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}${n.entregueEm?.toDate ? ' · entregue ' + n.entregueEm.toDate().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</p>
+            ${n.status === 'entregue' ? `<p class="text-xs text-slate-500">Recebido por ${esc(n.recebedor || '—')} · ${mapa(n)}</p>` : ''}
+            <p class="mt-1 break-all font-mono text-[10px] text-slate-400">${esc(n.chave)}</p></div>
+            ${n.foto ? `<button data-ver="${esc(n.id)}" data-col="e" class="shrink-0" aria-label="Ver canhoto"><img src="${esc(n.foto)}" alt="Canhoto" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></button>` : ''}
+          </div></li>`).join('')}</ul>` : `<p class="mt-4 text-sm text-slate-500">${eqFiltro === 'rota' ? 'Nenhuma nota em rota agora.' : 'Nenhuma entrega registrada ainda.'}</p>`}
+      </section>`;
+    }
+    if (sub === 'equipe-pessoas') {
+      return topo + `<section class="p-4">
+        <form id="formPessoa" class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+          <p class="font-bold">Cadastrar funcionário</p>
+          <p class="mt-1 text-sm text-slate-600">Ele entra no app da MD em Contato → Área da equipe MD, com o usuário e a senha que você criar aqui.</p>
+          <div class="mt-3 space-y-3">
+            <div><label class="mb-1 block text-sm font-semibold" for="pNome">Nome</label><input id="pNome" class="field" maxlength="60" required></div>
+            <div><label class="mb-1 block text-sm font-semibold" for="pFuncao">Função</label><select id="pFuncao" class="field"><option>Motorista</option><option>Ajudante</option><option>Escritório</option><option>Outro</option></select></div>
+            <div><label class="mb-1 block text-sm font-semibold" for="pUsuario">Usuário (sem espaço)</label><input id="pUsuario" class="field" maxlength="30" autocapitalize="none" spellcheck="false" placeholder="ex.: joao" required></div>
+            <div><label class="mb-1 block text-sm font-semibold" for="pSenha">Senha (mínimo 6)</label><input id="pSenha" class="field" minlength="6" maxlength="40" required></div>
+          </div>
+          <button class="press mt-4 min-h-[48px] w-full rounded-xl bg-amber-500 font-bold text-white">Cadastrar</button>
+          <p id="pMsg" class="mt-2 text-sm font-semibold" role="status">${esc(eqMsg)}</p>
+        </form>
+        <h2 class="mt-6 font-bold">Equipe (${eqPessoas.length})</h2>
+        ${eqPessoas.length ? `<ul class="mt-2 space-y-2">${eqPessoas.map(p => `
+          <li class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+            <div class="flex-1"><p class="font-bold ${p.ativo === false ? 'text-slate-400 line-through' : ''}">${esc(p.nome)}</p><p class="text-xs text-slate-500">${esc(p.funcao || '')} · usuário <b>${esc(p.usuario || '')}</b></p></div>
+            <button data-ativo="${esc(p.uid)}" data-v="${p.ativo === false ? '1' : '0'}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${p.ativo === false ? 'text-emerald-700 ring-1 ring-emerald-200' : 'text-red-600 ring-1 ring-red-200'}">${p.ativo === false ? 'Liberar' : 'Bloquear'}</button>
+          </li>`).join('')}</ul>` : '<p class="mt-2 text-sm text-slate-500">Ninguém cadastrado ainda.</p>'}
+      </section>`;
+    }
+    // Ponto do dia, por pessoa
+    const porPessoa = {};
+    eqPontos.forEach(p => { (porPessoa[p.uid] = porPessoa[p.uid] || { nome: p.nome, lista: [] }).lista.push(p); });
+    const grupos = Object.values(porPessoa).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    const faltam = eqPessoas.filter(p => p.ativo !== false && !porPessoa[p.uid]);
+    return topo + `<section class="p-4">
+      <div class="flex items-end gap-2">
+        <div class="flex-1"><label for="eqDia" class="mb-1 block text-sm font-semibold">Dia</label><input id="eqDia" type="date" class="field" value="${esc(eqDia)}"></div>
+        <button id="eqCsv" class="min-h-[50px] shrink-0 rounded-xl bg-white px-3 text-sm font-bold text-amber-600 ring-1 ring-slate-200"><i data-lucide="download" class="mr-1 inline h-4 w-4"></i>Mês (planilha)</button>
+      </div>
+      ${grupos.length ? grupos.map(g => { const h = horasDe(g.lista); return `
+        <div class="mt-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+          <div class="flex items-center justify-between"><p class="font-bold">${esc(g.nome)}</p><p class="text-sm font-bold tabular-nums">${fmtH(h.tot)}${h.aberto ? ' <span class="font-semibold text-emerald-700">· trabalhando</span>' : ''}</p></div>
+          <ul class="mt-2 space-y-2">${g.lista.map(p => `
+            <li class="flex items-center gap-3">
+              <button data-ver="${esc(p.id)}" data-col="p" aria-label="Ver foto"><img src="${esc(p.foto)}" alt="" class="h-12 w-12 rounded-xl object-cover ring-1 ring-slate-200"></button>
+              <div class="flex-1 text-sm"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hh(p.createdAt)}</p>
+              <p class="text-xs text-slate-500">${p.obs ? esc(p.obs) + ' · ' : ''}${mapa(p)}${p.precisao ? ' · ±' + Number(p.precisao) + ' m' : ''}</p></div>
+            </li>`).join('')}</ul>
+        </div>`; }).join('') : '<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado neste dia.</p>'}
+      ${faltam.length && eqDia === diaHoje() ? `<p class="mt-4 text-sm text-slate-500">Sem registro hoje: ${faltam.map(p => esc(p.nome)).join(', ')}</p>` : ''}
+    </section>`;
+  }
+  function verFoto(src) {
+    const o = document.createElement('div');
+    o.className = 'fixed inset-0 z-[70] grid place-items-center bg-black/90 p-4';
+    o.innerHTML = `<img src="${esc(src)}" alt="" class="max-h-full max-w-full rounded-xl"><p class="absolute bottom-6 left-0 right-0 text-center text-sm font-semibold text-white">Toque para fechar</p>`;
+    o.addEventListener('click', () => o.remove());
+    document.body.appendChild(o);
+  }
+  async function baixarMes() {
+    const [a, m] = eqDia.split('-');
+    const fim = new Date(Number(a), Number(m), 0).getDate();
+    const s = await getDocs(query(collection(db, 'ponto'), where('dia', '>=', `${a}-${m}-01`), where('dia', '<=', `${a}-${m}-${zz(fim)}`)));
+    const regs = s.docs.map(d => d.data()).sort((x, y) => String(x.nome).localeCompare(String(y.nome)) || ms(x.createdAt) - ms(y.createdAt));
+    const cel = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const linhas = [['Data', 'Funcionário', 'Tipo', 'Hora', 'Local informado', 'Horas (na saída)', 'Mapa'].map(cel).join(';')];
+    let ini = {};
+    regs.forEach(r => {
+      let horasTxt = '';
+      const chave = r.uid + r.dia;
+      if (r.tipo === 'entrada') ini[chave] = ms(r.createdAt);
+      else if (ini[chave]) { horasTxt = fmtH(ms(r.createdAt) - ini[chave]); delete ini[chave]; }
+      linhas.push([r.dia.split('-').reverse().join('/'), r.nome, r.tipo === 'entrada' ? 'Entrada' : 'Saída', hh(r.createdAt), r.obs || '', horasTxt, r.lat ? `https://www.google.com/maps?q=${r.lat},${r.lng}` : ''].map(cel).join(';'));
+    });
+    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `ponto-MD-${a}-${m}.csv`; link.click();
+  }
+  async function cadastrarPessoa() {
+    const nome = $('pNome').value.trim(), funcao = $('pFuncao').value, usuario = $('pUsuario').value.trim().toLowerCase().replace(/\s+/g, '.'), senha = $('pSenha').value;
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) { $('pMsg').textContent = 'Usuário: use letras, números ou ponto (3 a 30).'; return; }
+    $('pMsg').textContent = 'Cadastrando…';
+    try {
+      // Um segundo "app" cria o login sem desconectar você
+      const sec = initializeApp(firebaseConfig, 'cadastro-' + Date.now());
+      const secAuth = getAuth(sec);
+      const cred = await createUserWithEmailAndPassword(secAuth, usuario + DOMINIO_EQ, senha);
+      await setDoc(doc(db, 'equipe', cred.user.uid), { nome, funcao, usuario, ativo: true, criadoEm: serverTimestamp() });
+      await signOut(secAuth);
+      eqMsg = `✓ ${nome} cadastrado. Usuário: ${usuario}`;
+      rota(true);
+    } catch (e) {
+      $('pMsg').textContent = e.code === 'auth/email-already-in-use' ? 'Esse usuário já existe. Escolha outro.' : e.code === 'auth/weak-password' ? 'Senha fraca: use pelo menos 6 caracteres.' : 'Não foi possível cadastrar: ' + (e.code || e.message);
+    }
+  }
+  document.addEventListener('click', async ev => {
+    const t = ev.target;
+    const f = t.closest('[data-eqf]'); if (f) { eqFiltro = f.dataset.eqf; rota(true); return; }
+    const v = t.closest('[data-ver]');
+    if (v) { const x = (v.dataset.col === 'p' ? eqPontos : eqEntregas).find(y => y.id === v.dataset.ver); if (x?.foto) verFoto(x.foto); return; }
+    if (t.closest('#eqCsv')) { try { await baixarMes(); } catch (e) { alert('Não foi possível gerar a planilha: ' + (e.code || e.message)); } return; }
+    const at = t.closest('[data-ativo]');
+    if (at) { try { await updateDoc(doc(db, 'equipe', at.dataset.ativo), { ativo: at.dataset.v === '1' }); } catch (e) { alert('Não foi possível salvar.'); } }
+  });
+  document.addEventListener('change', ev => { if (ev.target.id === 'eqDia' && ev.target.value) { eqDia = ev.target.value; ouvirEquipe(); rota(true); } });
+  document.addEventListener('submit', ev => { if (ev.target.id === 'formPessoa') { ev.preventDefault(); cadastrarPessoa(); } });
+
   function rota(silencioso) {
     const r = location.hash.slice(1) || 'inicio';
     let html, aba = 'inicio';
     if (r.startsWith('p-')) { html = telaPedido(pedidos.find(p => p.id === r.slice(2))); aba = 'pedidos'; }
     else if (r === 'pedidos') { html = telaPedidos(); aba = 'pedidos'; }
     else if (r === 'ajustes') { html = telaAjustes(); aba = 'ajustes'; }
+    else if (r.startsWith('equipe')) { ouvirEquipe(); html = telaEquipe(r); aba = 'equipe'; }
     else html = telaInicio();
     const foco = document.activeElement?.id === 'busca' ? $('busca').selectionStart : null;
     $('tela').innerHTML = `<div class="${silencioso ? '' : 'screen'}">${html}</div>`;

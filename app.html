@@ -6,7 +6,10 @@
   // App único: se o dono já entrou neste aparelho, o app abre direto no MD Gestão (pedidos em tempo real).
   // "?cliente=1" abre a visão do cliente mesmo assim.
   try {
-    if (localStorage.getItem('md_dono') === '1' && !/[?&]cliente=1/.test(location.search)) location.replace('gestao.html' + (location.hash.startsWith('#p-') ? location.hash : ''));
+    if (!/[?&]cliente=1/.test(location.search)) {
+      if (localStorage.getItem('md_dono') === '1') location.replace('gestao.html' + (location.hash.startsWith('#p-') ? location.hash : ''));
+      else if (localStorage.getItem('md_equipe') === '1') location.replace('equipe.html');
+    }
   } catch (e) {}
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -400,7 +403,7 @@ const TELAS = {
         <p>Desde 2022 · Microempresa · Capital social de R$ 1.000.000,00</p>
         <a href="index.html" class="mt-3 inline-flex min-h-[40px] items-center gap-1.5 font-semibold text-amber-500">Visitar o site <i data-lucide="arrow-up-right" class="h-4 w-4"></i></a>
       </div>
-      <a href="gestao.html" class="mt-1 flex min-h-[44px] items-center justify-center gap-1.5 text-sm font-semibold text-slate-400"><i data-lucide="lock" class="h-4 w-4"></i>Área da equipe MD</a>
+      <a href="equipe.html" class="mt-1 flex min-h-[44px] items-center justify-center gap-1.5 text-sm font-semibold text-slate-400"><i data-lucide="lock" class="h-4 w-4"></i>Área da equipe MD</a>
     </div>`;
   }
 };

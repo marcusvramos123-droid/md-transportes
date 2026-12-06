@@ -55,6 +55,69 @@ service cloud.firestore {
                     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['etapaEm']) || request.resource.data.etapaEm == request.time);
     }
 
+    // ---------- EQUIPE: funcionários, ponto e entregas ----------
+    function membroAtivo() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/equipe/$(request.auth.uid))
+        && get(/databases/$(database)/documents/equipe/$(request.auth.uid)).data.ativo == true;
+    }
+    function foto(v) { return v is string && v.size() < 420000; }
+    function gps(d) {
+      return (!('lat' in d) || (d.lat is number && d.lng is number && d.precisao is number));
+    }
+
+    // Cadastro de funcionários: só o dono cria e bloqueia; cada um lê o próprio
+    match /equipe/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // Ponto: o funcionário só cria o próprio registro, com a hora do servidor; ninguém edita
+    match /ponto/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if membroAtivo()
+                    && request.resource.data.keys().hasOnly(['uid','nome','tipo','foto','dia','obs','lat','lng','precisao','createdAt'])
+                    && request.resource.data.uid == request.auth.uid
+                    && texto(request.resource.data.nome, 0, 80)
+                    && request.resource.data.tipo in ['entrada', 'saida']
+                    && foto(request.resource.data.foto)
+                    && texto(request.resource.data.dia, 10, 10)
+                    && texto(request.resource.data.get('obs', ''), 0, 80)
+                    && gps(request.resource.data)
+                    && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Entregas: o motorista bipa a nota (id = chave de 44 números) e depois registra a entrega com a foto do canhoto
+    match /entregas/{chave} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if membroAtivo()
+                    && chave.matches('^[0-9]{44}$')
+                    && request.resource.data.keys().hasOnly(['uid','nome','chave','cnpj','numero','serie','status','dia','coletadaEm'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.chave == chave
+                    && request.resource.data.status == 'rota'
+                    && texto(request.resource.data.nome, 0, 80)
+                    && texto(request.resource.data.numero, 1, 9)
+                    && texto(request.resource.data.serie, 1, 3)
+                    && texto(request.resource.data.cnpj, 14, 14)
+                    && texto(request.resource.data.dia, 10, 10)
+                    && request.resource.data.coletadaEm == request.time;
+      allow update: if isAdmin()
+                    || (membroAtivo()
+                        && resource.data.uid == request.auth.uid
+                        && resource.data.status == 'rota'
+                        && request.resource.data.status == 'entregue'
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['status','foto','recebedor','diaEntrega','entregueEm','lat','lng','precisao'])
+                        && foto(request.resource.data.foto)
+                        && texto(request.resource.data.recebedor, 1, 80)
+                        && texto(request.resource.data.diaEntrega, 10, 10)
+                        && gps(request.resource.data)
+                        && request.resource.data.entregueEm == request.time);
+      allow delete: if isAdmin();
+    }
+
     // ---------- Informações do site (telefone, horários, serviços) ----------
     match /config/{doc} {
       allow read: if true;        // o site precisa ler
