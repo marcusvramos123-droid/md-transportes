@@ -15,3 +15,12 @@ export const firebaseConfig = {
 
 // E-mails de quem é dono/administrador (entram no MD Gestão). Os mesmos estão no firestore.rules.
 export const ADMINS = ['marcusvramos321@gmail.com'];
+
+// App Check (Google reCAPTCHA): só o app verdadeiro consegue falar com o banco de dados.
+export const RECAPTCHA_SITE_KEY = '6LdR_kAuAAAAAHrurC27Mjpm9KQwqkPDVIB8YJRG';
+export async function protegerApp(app) {
+  try {
+    const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js');
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (e) { console.warn('App Check não iniciou:', e); }
+}

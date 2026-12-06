@@ -637,13 +637,13 @@ rota();
 
 <!-- ===================== BANCO DE DADOS (Firebase) — mesmo projeto do site ===================== -->
 <script type="module">
-  import { firebaseConfig } from './firebase-config.js';
+  import { firebaseConfig, protegerApp } from './firebase-config.js';
   if (firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('COLE')) {
     try {
       const V = '10.12.2';
       const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
       const { getFirestore, collection, doc, setDoc, getDoc, serverTimestamp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
-      const db = getFirestore(initializeApp(firebaseConfig));
+      const fbApp = initializeApp(firebaseConfig); await protegerApp(fbApp); const db = getFirestore(fbApp);
 
       window.MD_novoProtocolo = () => { const ref = doc(collection(db, 'cotacoes')); return { ref, codigo: 'MD-' + ref.id.slice(-6).toUpperCase() }; };
       window.MD_salvarCotacao = async (d, p) => {

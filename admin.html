@@ -128,7 +128,7 @@
 </main>
 
 <script type="module">
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, protegerApp } from './firebase-config.js';
 
 const $ = id => document.getElementById(id);
 const show = id => ['viewSetup', 'viewLogin', 'viewApp'].forEach(v => $(v).classList.toggle('hidden', v !== id));
@@ -159,7 +159,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
   const { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp, limit } =
     await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
 
-  const app = initializeApp(firebaseConfig);
+  const app = initializeApp(firebaseConfig); await protegerApp(app);
   const auth = getAuth(app);
   const db = getFirestore(app);
 
