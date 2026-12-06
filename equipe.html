@@ -94,10 +94,10 @@
   <!-- Leitor de código de barras -->
   <div id="vLeitor" class="fixed inset-0 z-50 hidden flex-col bg-navy-950/95 p-4 text-white">
     <div class="safe-top flex items-center justify-between">
-      <p class="font-bold">Bipar notas fiscais</p>
+      <p id="leitorTitulo" class="font-bold">Bipar notas fiscais</p>
       <button id="fecharLeitor" class="min-h-[44px] rounded-xl bg-white px-4 font-bold text-navy-900">Concluir</button>
     </div>
-    <p class="mt-2 text-sm text-sky-100">Aponte a câmera para o código de barras da nota (DANFE). Cada nota lida apita e entra na lista.</p>
+    <p id="leitorAjuda" class="mt-2 text-sm text-sky-100">Aponte a câmera para o código de barras da nota (DANFE). Cada nota lida apita e entra na lista.</p>
     <div id="leitor" class="mt-3 w-full overflow-hidden rounded-2xl bg-black"></div>
     <p id="leitorMsg" class="mt-2 min-h-[1.5rem] text-sm font-semibold text-sky-100" role="status"></p>
     <form id="formChave" class="mt-2 flex gap-2">
@@ -145,18 +145,49 @@ function lerChave(txt) {
 const fmtCnpj = c => c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : (c || '');
 
 /* ---------- Foto: abre a câmera e reduz o tamanho ---------- */
-function tirarFoto(qual, larguraMax) {
+// Endereço aproximado a partir do GPS (OpenStreetMap, grátis). Se não responder em 4 s, fica só a coordenada.
+async function endereco(g) {
+  if (!g) return '';
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=pt-BR&lat=${g.lat}&lon=${g.lng}`, { signal: ctl.signal });
+    clearTimeout(t); const j = await r.json(); const a = j.address || {};
+    return [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village].filter(Boolean).join(' · ').slice(0, 160);
+  } catch (e) { return ''; }
+}
+const dataHora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function linhasLocal(g, end) {
+  return [end || (g ? 'Endereço não encontrado' : 'Sem localização (GPS desligado)'), g ? `GPS ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} (±${g.precisao} m)` : ''].filter(Boolean);
+}
+// Desenha o carimbo (data, hora, local) na parte de baixo da foto
+const medidasCarimbo = (w, n) => { const fs = Math.max(14, Math.round(w / 32)), lh = Math.round(fs * 1.35), pad = Math.round(fs * .7); return { fs, lh, pad, h: pad * 2 + lh * n }; };
+// Versão que acrescenta uma faixa ABAIXO da foto (não cobre nada da imagem)
+function comFaixa(cv, linhas) {
+  const { h } = medidasCarimbo(cv.width, linhas.length);
+  const novo = document.createElement('canvas'); novo.width = cv.width; novo.height = cv.height + h;
+  const c = novo.getContext('2d'); c.fillStyle = '#0f1722'; c.fillRect(0, 0, novo.width, novo.height); c.drawImage(cv, 0, 0);
+  carimbar(novo, linhas); return novo;
+}
+function carimbar(cv, linhas) {
+  const c = cv.getContext('2d'), w = cv.width, { fs, lh, pad, h } = medidasCarimbo(w, linhas.length);
+  c.fillStyle = 'rgba(15,23,34,.72)'; c.fillRect(0, cv.height - h, w, h);
+  c.fillStyle = '#e41e2c'; c.fillRect(0, cv.height - h, Math.max(4, fs / 3), h);
+  c.textBaseline = 'top';
+  linhas.forEach((t, i) => { c.font = `${i === 0 ? 700 : 500} ${fs}px Montserrat, Arial, sans-serif`; c.fillStyle = i === 0 ? '#ffffff' : '#dbe7f3'; c.fillText(String(t).slice(0, 70), pad + fs / 3, cv.height - h + pad + i * lh); });
+}
+function tirarFoto(qual, larguraMax, carimbo) {
   return new Promise(resolve => {
     const inp = $(qual === 'selfie' ? 'camSelfie' : 'camTraseira');
     inp.value = '';
     inp.onchange = () => {
       const f = inp.files && inp.files[0]; if (!f) return resolve(null);
       const img = new Image(), url = URL.createObjectURL(f);
-      img.onload = () => {
+      img.onload = async () => {
         const esc_ = Math.min(1, larguraMax / Math.max(img.width, img.height));
-        const cv = document.createElement('canvas'); cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
+        let cv = document.createElement('canvas'); cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
         cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
+        if (carimbo) { try { cv = comFaixa(cv, await carimbo()); } catch (e) {} }
         let q = .7, data = cv.toDataURL('image/jpeg', q);
         while (data.length > 380000 && q > .3) { q -= .1; data = cv.toDataURL('image/jpeg', q); }
         resolve(data);
@@ -181,6 +212,8 @@ const auth = getAuth(app), db = getFirestore(app);
 
 let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false;
 const lidas = [];   // notas lidas nesta sessão do leitor
+const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
+let modoEntrega = null;  // nota que está sendo conferida na entrega
 
 $('loginForm').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -243,7 +276,7 @@ function telaPonto() {
       <li class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
         <img src="${esc(p.foto)}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover">
         <div class="flex-1"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hora(p.createdAt)}</p>
-        <p class="text-xs text-slate-500">${esc(p.obs || '')}${p.lat ? (p.obs ? ' · ' : '') + 'local registrado' : (p.obs ? ' · ' : '') + 'sem localização'}</p></div>
+        <p class="text-xs text-slate-500">${esc(p.endereco || p.obs || '')}${p.lat ? '' : ' · sem localização'}</p></div>
       </li>`).join('')}</ol>` : '<p class="mt-2 text-sm text-slate-500">Nenhum registro hoje ainda.</p>'}
   </section>`;
 }
@@ -258,10 +291,12 @@ function cardNota(n, entregar) {
       <p class="text-xs text-slate-500">${entregar ? 'Coletada às ' + hora(n.coletadaEm) : 'Entregue às ' + hora(n.entregueEm) + (n.recebedor ? ' · recebido por ' + esc(n.recebedor) : '')}</p></div>
       ${entregar ? '' : `<img src="${esc(n.foto)}" alt="Canhoto" class="h-12 w-12 shrink-0 rounded-lg object-cover">`}
     </div>
-    ${entregar ? `
+    ${entregar ? (conferidas[n.id] ? `
+    <p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">✓ Nota conferida ${conferidas[n.id].conferencia === 'camera' ? 'pela câmera' : '(chave digitada)'}</p>
     <label class="mt-3 block text-sm font-semibold" for="rec-${n.id}">Quem recebeu?</label>
     <input id="rec-${n.id}" class="field mt-1.5" maxlength="80" placeholder="Nome de quem assinou">
-    <button data-entregar="${n.id}" class="press mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white" ${enviando ? 'disabled' : ''}><i data-lucide="camera" class="h-5 w-5"></i>Foto do canhoto e entregar</button>` : ''}
+    <button data-entregar="${n.id}" class="press mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white" ${enviando ? 'disabled' : ''}><i data-lucide="camera" class="h-5 w-5"></i>2. Foto do canhoto e entregar</button>` : `
+    <button data-conferir="${n.id}" class="press mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 font-bold text-white"><i data-lucide="scan-barcode" class="h-5 w-5"></i>1. Bipar a nota para entregar</button>`) : ''}
   </li>`;
 }
 function telaEntregas() {
@@ -297,13 +332,15 @@ document.addEventListener('click', async ev => {
   if (bp && !enviando) {
     const tipo = bp.dataset.tipo, obs = ($('onde')?.value || '').trim().slice(0, 80);
     const pos = localizar();                 // já começa a pegar o GPS enquanto a câmera abre
-    const foto = await tirarFoto('selfie', 480);
+    const end = pos.then(endereco);
+    const foto = await tirarFoto('selfie', 640, async () => { const g = await pos, e = await end; return [`${tipo === 'entrada' ? 'ENTRADA' : 'SAÍDA'} · ${perfil.nome || ''}`, dataHora(), ...linhasLocal(g, e)]; });
     if (!foto) return;
     enviando = true; rota(true);
     try {
-      const g = await pos;
+      const g = await pos, e = await end;
       const dados = { uid: eu.uid, nome: perfil.nome || '', tipo, foto, dia: hoje(), createdAt: serverTimestamp() };
       if (obs) dados.obs = obs;
+      if (e) dados.endereco = e;
       if (g) Object.assign(dados, g);
       await setDoc(doc(collection(db, 'ponto')), dados);
       bip(); toast(`${tipo === 'entrada' ? 'Entrada' : 'Saída'} registrada${g ? '' : ' (sem localização — ative o GPS)'}.`);
@@ -312,19 +349,27 @@ document.addEventListener('click', async ev => {
     enviando = false; rota(true);
     return;
   }
+  const cf = t.closest('[data-conferir]');
+  if (cf) { const n = emRota.find(x => x.id === cf.dataset.conferir); if (n) abrirLeitor(n); return; }
   const en = t.closest('[data-entregar]');
   if (en && !enviando) {
     const id = en.dataset.entregar, rec = ($('rec-' + id)?.value || '').trim().slice(0, 80);
+    const conf = conferidas[id], nota = emRota.find(x => x.id === id);
+    if (!conf) { toast('Primeiro bipe a nota para conferir.'); return; }
     if (!rec) { toast('Escreva o nome de quem recebeu.'); $('rec-' + id)?.focus(); return; }
     const pos = localizar();
-    const foto = await tirarFoto('traseira', 1280);
+    const end = pos.then(endereco);
+    const foto = await tirarFoto('traseira', 1280, async () => { const g = await pos, e = await end; return [`ENTREGA NF ${nota?.numero || ''} · recebido por ${rec}`, `${dataHora()} · ${perfil.nome || ''}`, ...linhasLocal(g, e)]; });
     if (!foto) return;
     enviando = true; rota(true);
     try {
-      const g = await pos;
-      const dados = { status: 'entregue', foto, recebedor: rec, diaEntrega: hoje(), entregueEm: serverTimestamp() };
+      const g = await pos, e = await end;
+      const dados = { status: 'entregue', foto, recebedor: rec, diaEntrega: hoje(), entregueEm: serverTimestamp(), conferencia: conf.conferencia };
+      if (conf.fotoNota) dados.fotoNota = conf.fotoNota;
+      if (e) dados.endereco = e;
       if (g) Object.assign(dados, g);
       await updateDoc(doc(db, 'entregas', id), dados);
+      delete conferidas[id];
       bip(); toast('Entrega registrada com o canhoto.');
     } catch (e) { toast('Não foi possível salvar a entrega. Tente de novo.'); }
     enviando = false; rota(true);
@@ -353,7 +398,33 @@ async function somarNota(txt) {
   }
   return true;
 }
-async function abrirLeitor() {
+// Na entrega: só aceita a MESMA nota e guarda a imagem da câmera no momento da leitura como prova
+function quadroDaCamera() {
+  try {
+    const v = document.querySelector('#leitor video'); if (!v || !v.videoWidth) return null;
+    const e = Math.min(1, 720 / v.videoWidth), cv = document.createElement('canvas');
+    cv.width = Math.round(v.videoWidth * e); cv.height = Math.round(v.videoHeight * e);
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    carimbar(cv, [`NOTA CONFERIDA NF ${modoEntrega?.numero || ''}`, dataHora()]);
+    return cv.toDataURL('image/jpeg', .6);
+  } catch (e) { return null; }
+}
+async function conferirNota(txt, manual) {
+  const n = lerChave(txt), msg = $('leitorMsg'), alvo = modoEntrega;
+  if (!alvo) return false;
+  if (!n) { msg.textContent = 'Código não é de nota fiscal.'; return false; }
+  if (n.chave !== alvo.chave) { msg.textContent = `Essa é a NF ${n.numero}, não a NF ${alvo.numero}.`; navigator.vibrate && navigator.vibrate([80, 60, 80]); return false; }
+  const fotoNota = manual ? null : quadroDaCamera();
+  conferidas[alvo.id] = { conferencia: manual || !fotoNota ? 'digitada' : 'camera', fotoNota };
+  bip(); await fecharLeitor(true);
+  toast(`NF ${alvo.numero} conferida ✓ Agora a foto do canhoto.`);
+  return true;
+}
+async function abrirLeitor(nota) {
+  modoEntrega = nota || null;
+  $('leitorTitulo').textContent = nota ? `Conferir NF ${nota.numero}` : 'Bipar notas fiscais';
+  $('leitorAjuda').textContent = nota ? 'Na entrega, bipe o código de barras desta nota. Só a mesma nota é aceita.' : 'Aponte a câmera para o código de barras da nota (DANFE). Cada nota lida apita e entra na lista.';
+  $('fecharLeitor').textContent = nota ? 'Cancelar' : 'Concluir';
   lidas.length = 0; $('leitorMsg').textContent = ''; $('leitorConta').textContent = '';
   $('vLeitor').classList.remove('hidden'); $('vLeitor').classList.add('flex');
   try {
@@ -363,21 +434,22 @@ async function abrirLeitor() {
     let ultimo = '', quando = 0;
     await leitor.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * .9), height: Math.floor(Math.min(h, w) * .45) }) }, txt => {
       if (txt === ultimo && Date.now() - quando < 2500) return; ultimo = txt; quando = Date.now();
-      somarNota(txt);
+      modoEntrega ? conferirNota(txt) : somarNota(txt);
     });
   } catch (e) {
     $('leitorMsg').textContent = 'Não deu para abrir a câmera. Permita o uso da câmera ou digite a chave abaixo.';
   }
 }
-async function fecharLeitor() {
+async function fecharLeitor(conferiu) {
   try { if (leitor) { await leitor.stop(); leitor.clear(); } } catch (e) {}
   leitor = null;
   $('vLeitor').classList.add('hidden'); $('vLeitor').classList.remove('flex');
+  if (modoEntrega) { modoEntrega = null; rota(true); return; }
   if (lidas.length) toast(`${lidas.length} ${lidas.length === 1 ? 'nota adicionada' : 'notas adicionadas'} à sua rota.`);
   location.hash = 'entregas';
 }
-$('fecharLeitor').addEventListener('click', fecharLeitor);
-$('formChave').addEventListener('submit', async ev => { ev.preventDefault(); if (await somarNota($('chaveManual').value)) $('chaveManual').value = ''; });
+$('fecharLeitor').addEventListener('click', () => fecharLeitor());
+$('formChave').addEventListener('submit', async ev => { ev.preventDefault(); const v = $('chaveManual').value; if (await (modoEntrega ? conferirNota(v, true) : somarNota(v))) $('chaveManual').value = ''; });
 </script>
 </body>
 </html>

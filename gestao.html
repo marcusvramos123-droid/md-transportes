@@ -643,9 +643,9 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
             <p class="text-xs text-slate-500">Emitente ${esc(fmtCnpj(n.cnpj))}</p>
             <p class="mt-1 text-sm">Motorista: <b>${esc(n.nome)}</b></p>
             <p class="text-xs text-slate-500">Coletada ${n.coletadaEm?.toDate ? n.coletadaEm.toDate().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}${n.entregueEm?.toDate ? ' · entregue ' + n.entregueEm.toDate().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</p>
-            ${n.status === 'entregue' ? `<p class="text-xs text-slate-500">Recebido por ${esc(n.recebedor || '—')} · ${mapa(n)}</p>` : ''}
+            ${n.status === 'entregue' ? `<p class="text-xs text-slate-500">Recebido por ${esc(n.recebedor || '—')} · ${mapa(n)}</p>${n.endereco ? `<p class="text-xs text-slate-500">${esc(n.endereco)}</p>` : ''}<p class="mt-1 text-xs font-semibold ${n.conferencia === 'camera' ? 'text-emerald-700' : 'text-amber-700'}">${n.conferencia === 'camera' ? '✓ Nota conferida pela câmera' : n.conferencia === 'digitada' ? 'Chave digitada à mão (sem câmera)' : 'Sem conferência'}</p>` : ''}
             <p class="mt-1 break-all font-mono text-[10px] text-slate-400">${esc(n.chave)}</p></div>
-            ${n.foto ? `<button data-ver="${esc(n.id)}" data-col="e" class="shrink-0" aria-label="Ver canhoto"><img src="${esc(n.foto)}" alt="Canhoto" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></button>` : ''}
+            <div class="flex shrink-0 flex-col gap-2">${n.foto ? `<button data-ver="${esc(n.id)}" data-col="e" aria-label="Ver canhoto"><img src="${esc(n.foto)}" alt="Canhoto" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></button>` : ''}${n.fotoNota ? `<button data-ver="${esc(n.id)}" data-col="e" data-campo="fotoNota" aria-label="Ver a nota conferida"><img src="${esc(n.fotoNota)}" alt="Nota conferida" class="h-16 w-16 rounded-lg object-cover ring-1 ring-emerald-300"></button>` : ''}</div>
           </div></li>`).join('')}</ul>` : `<p class="mt-4 text-sm text-slate-500">${eqFiltro === 'rota' ? 'Nenhuma nota em rota agora.' : 'Nenhuma entrega registrada ainda.'}</p>`}
       </section>`;
     }
@@ -688,7 +688,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
             <li class="flex items-center gap-3">
               <button data-ver="${esc(p.id)}" data-col="p" aria-label="Ver foto"><img src="${esc(p.foto)}" alt="" class="h-12 w-12 rounded-xl object-cover ring-1 ring-slate-200"></button>
               <div class="flex-1 text-sm"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hh(p.createdAt)}</p>
-              <p class="text-xs text-slate-500">${p.obs ? esc(p.obs) + ' · ' : ''}${mapa(p)}${p.precisao ? ' · ±' + Number(p.precisao) + ' m' : ''}</p></div>
+              <p class="text-xs text-slate-500">${p.endereco ? esc(p.endereco) + ' · ' : ''}${p.obs ? esc(p.obs) + ' · ' : ''}${mapa(p)}${p.precisao ? ' · ±' + Number(p.precisao) + ' m' : ''}</p></div>
             </li>`).join('')}</ul>
         </div>`; }).join('') : '<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado neste dia.</p>'}
       ${faltam.length && eqDia === diaHoje() ? `<p class="mt-4 text-sm text-slate-500">Sem registro hoje: ${faltam.map(p => esc(p.nome)).join(', ')}</p>` : ''}
@@ -707,14 +707,14 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     const s = await getDocs(query(collection(db, 'ponto'), where('dia', '>=', `${a}-${m}-01`), where('dia', '<=', `${a}-${m}-${zz(fim)}`)));
     const regs = s.docs.map(d => d.data()).sort((x, y) => String(x.nome).localeCompare(String(y.nome)) || ms(x.createdAt) - ms(y.createdAt));
     const cel = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-    const linhas = [['Data', 'Funcionário', 'Tipo', 'Hora', 'Local informado', 'Horas (na saída)', 'Mapa'].map(cel).join(';')];
+    const linhas = [['Data', 'Funcionário', 'Tipo', 'Hora', 'Endereço (GPS)', 'Local informado', 'Horas (na saída)', 'Mapa'].map(cel).join(';')];
     let ini = {};
     regs.forEach(r => {
       let horasTxt = '';
       const chave = r.uid + r.dia;
       if (r.tipo === 'entrada') ini[chave] = ms(r.createdAt);
       else if (ini[chave]) { horasTxt = fmtH(ms(r.createdAt) - ini[chave]); delete ini[chave]; }
-      linhas.push([r.dia.split('-').reverse().join('/'), r.nome, r.tipo === 'entrada' ? 'Entrada' : 'Saída', hh(r.createdAt), r.obs || '', horasTxt, r.lat ? `https://www.google.com/maps?q=${r.lat},${r.lng}` : ''].map(cel).join(';'));
+      linhas.push([r.dia.split('-').reverse().join('/'), r.nome, r.tipo === 'entrada' ? 'Entrada' : 'Saída', hh(r.createdAt), r.endereco || '', r.obs || '', horasTxt, r.lat ? `https://www.google.com/maps?q=${r.lat},${r.lng}` : ''].map(cel).join(';'));
     });
     const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `ponto-MD-${a}-${m}.csv`; link.click();
@@ -740,7 +740,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
     const t = ev.target;
     const f = t.closest('[data-eqf]'); if (f) { eqFiltro = f.dataset.eqf; rota(true); return; }
     const v = t.closest('[data-ver]');
-    if (v) { const x = (v.dataset.col === 'p' ? eqPontos : eqEntregas).find(y => y.id === v.dataset.ver); if (x?.foto) verFoto(x.foto); return; }
+    if (v) { const x = (v.dataset.col === 'p' ? eqPontos : eqEntregas).find(y => y.id === v.dataset.ver); const src = x?.[v.dataset.campo || 'foto']; if (src) verFoto(src); return; }
     if (t.closest('#eqCsv')) { try { await baixarMes(); } catch (e) { alert('Não foi possível gerar a planilha: ' + (e.code || e.message)); } return; }
     const at = t.closest('[data-ativo]');
     if (at) { try { await updateDoc(doc(db, 'equipe', at.dataset.ativo), { ativo: at.dataset.v === '1' }); } catch (e) { alert('Não foi possível salvar.'); } }

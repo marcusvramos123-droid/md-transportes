@@ -1,6 +1,6 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-v19';
+const VERSAO = 'md-app-v20';
 const ARQUIVOS = ['app.html', 'firebase-config.js', 'analytics.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo-compass.svg', 'icons/logo-md.png',
   'gestao.html', 'equipe.html', 'manifest-gestao.webmanifest', 'icons/gestao-192.png', 'icons/gestao-apple-touch.png', 'manifest-equipe.webmanifest', 'icons/equipe-192.png', 'icons/equipe-apple-touch.png', 'vendor/tailwind-3.4.17.js', 'vendor/lucide-0.460.0.min.js'];
 

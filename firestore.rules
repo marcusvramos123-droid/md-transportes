@@ -90,13 +90,14 @@ service cloud.firestore {
     match /ponto/{id} {
       allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow create: if membroAtivo()
-                    && request.resource.data.keys().hasOnly(['uid','nome','tipo','foto','dia','obs','lat','lng','precisao','createdAt'])
+                    && request.resource.data.keys().hasOnly(['uid','nome','tipo','foto','dia','obs','endereco','lat','lng','precisao','createdAt'])
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.nome == meuNome()
                     && request.resource.data.tipo in ['entrada', 'saida']
                     && foto(request.resource.data.foto)
                     && diaHoje(request.resource.data.dia)
                     && texto(request.resource.data.get('obs', ''), 0, 80)
+                    && texto(request.resource.data.get('endereco', ''), 0, 160)
                     && gps(request.resource.data)
                     && request.resource.data.createdAt == request.time;
       allow delete: if isAdmin();
@@ -124,9 +125,13 @@ service cloud.firestore {
                         && resource.data.status == 'rota'
                         && request.resource.data.status == 'entregue'
                         && request.resource.data.diff(resource.data).affectedKeys()
-                             .hasOnly(['status','foto','recebedor','diaEntrega','entregueEm','lat','lng','precisao'])
+                             .hasOnly(['status','foto','recebedor','diaEntrega','entregueEm','conferencia','fotoNota','endereco','lat','lng','precisao'])
                         && foto(request.resource.data.foto)
                         && texto(request.resource.data.recebedor, 1, 80)
+                        && request.resource.data.conferencia in ['camera', 'digitada']
+                        && (request.resource.data.conferencia == 'digitada' || foto(request.resource.data.fotoNota))
+                        && (!('fotoNota' in request.resource.data) || foto(request.resource.data.fotoNota))
+                        && texto(request.resource.data.get('endereco', ''), 0, 160)
                         && diaHoje(request.resource.data.diaEntrega)
                         && gps(request.resource.data)
                         && request.resource.data.entregueEm == request.time);
