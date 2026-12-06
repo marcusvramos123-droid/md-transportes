@@ -1,7 +1,7 @@
 # Configuração da Netlify: site estático, publicado direto da raiz do repositório.
 [build]
   # Copia só os arquivos do site para a pasta publicada (código das funções, regras e testes ficam fora)
-  command = "rm -rf _site && mkdir _site && cp -r *.html *.js *.webmanifest robots.txt sitemap.xml icons img vendor _site/"
+  command = "rm -rf _site && mkdir _site && cp -r *.html *.js *.webmanifest robots.txt sitemap.xml icons img vendor _site/ && echo {\"v\":\"${COMMIT_REF:-dev}\"} > _site/versao.json"
   publish = "_site"
   functions = "netlify/functions"
 
@@ -14,6 +14,10 @@
   for = "/sw.js"
   [headers.values]
     Cache-Control = "no-cache"
+[[headers]]
+  for = "/versao.json"
+  [headers.values]
+    Cache-Control = "no-cache, no-store"
 [[headers]]
   for = "/firebase-config.js"
   [headers.values]

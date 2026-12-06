@@ -198,9 +198,29 @@ function tirarFoto(qual, larguraMax, carimbo) {
     inp.click();
   });
 }
+// Localização: pedida assim que o app abre (no iPhone, pedir junto com a câmera faz o aviso sumir)
+// e mantida atualizada enquanto o app está aberto.
+let ultimaPos = null, estadoGps = 'pedindo', vigia = null;
+const paraPos = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy), em: Date.now() });
+function mostrarGps() {
+  const el = document.getElementById('gpsStatus'); if (!el) return;
+  const txt = { ok: '📍 Localização ativa', pedindo: '📍 Buscando localização…', negado: '⚠️ Localização bloqueada — toque para ver como liberar', erro: '⚠️ Sem sinal de GPS — toque para tentar de novo' }[estadoGps];
+  el.textContent = txt; el.className = 'mt-3 block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ' + (estadoGps === 'ok' ? 'bg-emerald-50 text-emerald-800' : estadoGps === 'pedindo' ? 'bg-sky-100 text-navy-800' : 'bg-amber-50 text-amber-800');
+}
+function ligarGps() {
+  if (!navigator.geolocation) { estadoGps = 'erro'; mostrarGps(); return; }
+  estadoGps = ultimaPos ? 'ok' : 'pedindo'; mostrarGps();
+  const ok = p => { ultimaPos = paraPos(p); estadoGps = 'ok'; mostrarGps(); };
+  const falha = e => { if (!ultimaPos) { estadoGps = e && e.code === 1 ? 'negado' : 'erro'; mostrarGps(); } };
+  navigator.geolocation.getCurrentPosition(ok, falha, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  if (vigia === null) vigia = navigator.geolocation.watchPosition(ok, falha, { enableHighAccuracy: true, maximumAge: 30000 });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && eu) ligarGps(); });
 const localizar = () => new Promise(resolve => {
+  if (ultimaPos && Date.now() - ultimaPos.em < 120000) { const { em, ...g } = ultimaPos; return resolve(g); }
   if (!navigator.geolocation) return resolve(null);
-  navigator.geolocation.getCurrentPosition(p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) }), () => resolve(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  navigator.geolocation.getCurrentPosition(p => { ultimaPos = paraPos(p); estadoGps = 'ok'; mostrarGps(); const { em, ...g } = ultimaPos; resolve(g); },
+    () => { if (ultimaPos) { const { em, ...g } = ultimaPos; resolve(g); } else resolve(null); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 });
 
 const V = '10.12.2';
@@ -233,7 +253,7 @@ onAuthStateChanged(auth, async user => {
   if (!perfil || perfil.ativo === false) { show('vSemAcesso'); return; }
   try { localStorage.setItem('md_equipe', '1'); } catch (e) {}
   $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
-  show('vApp'); ouvir(); rota(); icons();
+  show('vApp'); ouvir(); rota(); icons(); ligarGps();
 });
 
 function ouvir() {
@@ -269,7 +289,8 @@ function telaPonto() {
       <button id="baterPonto" data-tipo="${proximo}" class="press mt-4 flex min-h-[64px] w-full items-center justify-center gap-3 rounded-2xl ${ehEntrada ? 'bg-emerald-600' : 'bg-md-red'} text-lg font-extrabold text-white" ${enviando ? 'disabled' : ''}>
         <i data-lucide="camera" class="h-6 w-6"></i>${enviando ? 'Enviando…' : (ehEntrada ? 'Tirar foto e marcar entrada' : 'Tirar foto e marcar saída')}
       </button>
-      <p class="mt-3 text-xs text-slate-500">A hora é a do servidor da MD e o app guarda a sua localização junto com a foto.</p>
+      <button id="gpsStatus" type="button" class="mt-3 block w-full rounded-xl bg-sky-100 px-3 py-2 text-left text-sm font-semibold">📍 Buscando localização…</button>
+      <p class="mt-3 text-xs text-slate-500">A hora é a do servidor da MD e a foto sai com data, hora e local.</p>
     </div>
     <h2 class="mt-6 font-bold">Hoje</h2>
     ${pontos.length ? `<ol class="mt-2 space-y-2">${pontos.map(p => `
@@ -320,6 +341,7 @@ function rota(silencioso) {
   const r = location.hash.slice(1) || 'ponto';
   $('tela').innerHTML = `<div class="${silencioso ? '' : 'screen'}">${r === 'entregas' ? telaEntregas() : telaPonto()}</div>`;
   Object.entries(guardado).forEach(([k, v]) => { if ($(k)) $(k).value = v; });
+  mostrarGps();
   document.querySelectorAll('.tabbtn').forEach(t => t.dataset.tab === (r === 'entregas' ? 'entregas' : 'ponto') ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'));
   icons();
 }
@@ -373,6 +395,11 @@ document.addEventListener('click', async ev => {
       bip(); toast('Entrega registrada com o canhoto.');
     } catch (e) { toast('Não foi possível salvar a entrega. Tente de novo.'); }
     enviando = false; rota(true);
+    return;
+  }
+  if (t.closest('#gpsStatus')) {
+    if (estadoGps === 'negado') alert('Para liberar a localização no iPhone:\n\n1. Ajustes → Privacidade e Segurança → Serviços de Localização: LIGADO.\n2. Na mesma tela, desça até "Sites do Safari" (ou "MD Equipe") e escolha "Durante o Uso" e "Localização Exata".\n3. Feche o app MD Equipe e abra de novo.\n\nNo Android: toque no cadeado/ícone do app → Permissões → Localização → Permitir.');
+    else ligarGps();
     return;
   }
   if (t.closest('#abrirLeitor')) abrirLeitor();
@@ -451,5 +478,6 @@ async function fecharLeitor(conferiu) {
 $('fecharLeitor').addEventListener('click', () => fecharLeitor());
 $('formChave').addEventListener('submit', async ev => { ev.preventDefault(); const v = $('chaveManual').value; if (await (modoEntrega ? conferirNota(v, true) : somarNota(v))) $('chaveManual').value = ''; });
 </script>
+<script src="atualizar.js"></script>
 </body>
 </html>
