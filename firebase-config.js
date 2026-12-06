@@ -9,7 +9,8 @@ export const firebaseConfig = {
   projectId: "md-transportes-d36e1",
   storageBucket: "md-transportes-d36e1.firebasestorage.app",
   messagingSenderId: "888788545624",
-  appId: "1:888788545624:web:823219691e24e0b08a1a2d"
+  appId: "1:888788545624:web:823219691e24e0b08a1a2d",
+  measurementId: "G-181HMLJS5E"
 };
 
 // E-mails de quem é dono/administrador (entram no MD Gestão). Os mesmos estão no firestore.rules.
