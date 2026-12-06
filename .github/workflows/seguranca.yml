@@ -1,0 +1,37 @@
+# Agente de segurança da MD Transportes
+# - Procura senhas/chaves secretas esquecidas no código (Gitleaks)
+# - Ataca o site e o banco "por fora" e avisa por e-mail se algo estiver aberto
+# Roda a cada mudança no código e toda segunda-feira às 07:13 (Manaus).
+name: Segurança
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '13 11 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  segredos:
+    name: Senhas e chaves no código
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: seguranca/gitleaks.toml
+  site-e-banco:
+    name: Ataque de teste ao site e ao banco
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Esperar a Netlify publicar
+        if: github.event_name == 'push'
+        run: sleep 90
+      - run: node seguranca/verificar-site.mjs
