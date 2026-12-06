@@ -128,8 +128,8 @@ service cloud.firestore {
                              .hasOnly(['status','foto','recebedor','diaEntrega','entregueEm','conferencia','fotoNota','endereco','lat','lng','precisao'])
                         && foto(request.resource.data.foto)
                         && texto(request.resource.data.recebedor, 1, 80)
-                        && request.resource.data.conferencia in ['camera', 'digitada']
-                        && (request.resource.data.conferencia == 'digitada' || foto(request.resource.data.fotoNota))
+                        && (!('conferencia' in request.resource.data) || request.resource.data.conferencia in ['camera', 'digitada'])
+                        && (!('conferencia' in request.resource.data) || request.resource.data.conferencia == 'digitada' || foto(request.resource.data.fotoNota))
                         && (!('fotoNota' in request.resource.data) || foto(request.resource.data.fotoNota))
                         && texto(request.resource.data.get('endereco', ''), 0, 160)
                         && diaHoje(request.resource.data.diaEntrega)
