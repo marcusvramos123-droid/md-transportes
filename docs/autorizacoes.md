@@ -23,6 +23,26 @@
 - Aprovado o argumento **199**: no máximo **200 documentos por coleção** do Firestore e até **199 usuários** do Authentication por consulta (até 200 se o script também buscar o registro extra de verificação).
 - Nenhuma alteração de IAM, credenciais ou infraestrutura neste complemento.
 
+### Complemento 2 — verificação das permissões efetivas (08/12/2026, 16:20, horário de Fortaleza)
+Conferido no Console do Google Cloud (IAM e definições dos papéis), somente leitura:
+- **Concessões diretas no projeto:** apenas os 5 papéis acima, todos com a condição `expira-2026-12-15`. Nenhum papel básico (Proprietário/Editor/Leitor).
+- **Herdadas:** nenhuma concessão herdada para esta conta (projeto de conta pessoal, sem organização ou pasta acima).
+- **Na própria conta de serviço:** só o Mateus tem "Criador do token" (com a mesma condição). Nenhuma chave JSON criada.
+- **Permissões por papel (todas de leitura: get/list):**
+  - datastore.viewer (27): entities.get/list, databases/namespaces/schemas/statistics/backups/operations get/list, userCreds.get/list. Nenhuma de escrita, exclusão ou importação/exportação.
+  - firebaseauth.viewer (7): firebaseauth.users.get, firebaseauth.configs.get, firebase.clients/projects get/list, resourcemanager.projects.get/list. **Não inclui** `firebaseauth.configs.getHashConfig` → sem acesso a hashes de senha.
+  - firebaserules.viewer (7): rulesets/releases get/list/getExecutable.
+  - firebaseappcheck.viewer (11): leitura de configurações. Inclui `debugTokens.get`, mas o projeto **não tem nenhum token de depuração** cadastrado (conferido).
+  - serviceusage.serviceUsageConsumer: uso das APIs com cota do projeto; não altera serviços.
+- **Segredos:** nenhum papel de Secret Manager, IAM admin, chaves ou faturamento.
+- **Observação:** `datastore.viewer` não inclui leitura dos índices compostos (`datastore.indexes.list`). Os índices estão descritos em `firestore.indexes.json` do repositório; não foi ampliada permissão.
+
+### Complemento 3 — autorização da controladora dos dados (PENDENTE)
+- A MD Transportes (M. A. D. da R. Junior, representante Manoel Alberto Junior) é a controladora dos dados pessoais. Marcus é operador (contrato de prestação de serviços); Mateus atua como suboperador.
+- Base legal proposta (a confirmar pela controladora): execução do contrato de prestação de serviços de sistema (LGPD art. 7º, V) e legítimo interesse na manutenção e segurança do sistema (art. 7º, IX); suboperação autorizada pela controladora (art. 39).
+- Medidas de confidencialidade: somente leitura; até 200 documentos por coleção e 199 usuários; nenhum dado copiado para fora do necessário ao diagnóstico; resultados sem dados pessoais (contagens e estruturas); exclusão de qualquer extração local ao fim; termo de sigilo assinado pelo Mateus; acesso expira em 15/12/2026.
+- **Status:** aguardando a confirmação por escrito do Manoel (mensagem enviada por Marcus). Registrar aqui data, meio e texto da resposta quando recebida.
+
 ### Revogação
 1. Console → IAM → Contas de serviço → md-diag-leitura → Principais com acesso → remover "Criador do token" do Mateus.
 2. Desativar ou excluir a conta md-diag-leitura.
