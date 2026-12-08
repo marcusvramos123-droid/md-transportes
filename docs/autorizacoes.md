@@ -41,7 +41,8 @@ Conferido no Console do Google Cloud (IAM e definições dos papéis), somente l
 - A MD Transportes (M. A. D. da R. Junior, representante Manoel Alberto Junior) é a controladora dos dados pessoais. Marcus é operador (contrato de prestação de serviços); Mateus atua como suboperador.
 - Base legal proposta (a confirmar pela controladora): execução do contrato de prestação de serviços de sistema (LGPD art. 7º, V) e legítimo interesse na manutenção e segurança do sistema (art. 7º, IX); suboperação autorizada pela controladora (art. 39).
 - Medidas de confidencialidade: somente leitura; até 200 documentos por coleção e 199 usuários; nenhum dado copiado para fora do necessário ao diagnóstico; resultados sem dados pessoais (contagens e estruturas); exclusão de qualquer extração local ao fim; termo de sigilo assinado pelo Mateus; acesso expira em 15/12/2026.
-- **Status:** aguardando a confirmação por escrito do Manoel (mensagem enviada por Marcus). Registrar aqui data, meio e texto da resposta quando recebida.
+- **Status:** LIBERADO. Em 08/12/2026 às 16:19 (horário de Fortaleza), Marcus (operador, proprietário do projeto Firebase) declarou no chat de trabalho: "Já tá autorizado tudo. Pode arrochar." — confirmando que a autorização da controladora foi obtida.
+- **Pendência documental:** anexar aqui o texto/print da confirmação do Manoel (meio e data) para manter a evidência completa.
 
 ### Revogação
 1. Console → IAM → Contas de serviço → md-diag-leitura → Principais com acesso → remover "Criador do token" do Mateus.
