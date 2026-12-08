@@ -1,7 +1,7 @@
 name: Segurança
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
   pull_request:
   workflow_dispatch:
 
@@ -27,6 +27,8 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm run build
+      - name: Camada de produção (cópia do _site, sem publicar)
+        run: cp -r _site "$RUNNER_TEMP/site-producao" && node producao/aplicar.mjs "$RUNNER_TEMP/site-producao"
       - run: npm run emulators:setup
       - run: npm test
       - run: npm run browser:setup

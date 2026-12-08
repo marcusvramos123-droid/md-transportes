@@ -1,4 +1,5 @@
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -80,9 +81,12 @@ export function servicos() {
   const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
   const dbHost = process.env.FIRESTORE_EMULATOR_HOST;
   let options;
+  const live = mode === 'live';
   if (mode === 'emulator' && projectId === 'demo-md-transportes' &&
       authHost === '127.0.0.1:9099' && dbHost === '127.0.0.1:8080') {
     options = { projectId };
+  } else if (live && projectId === PROJETO_PRODUCAO && !authHost && !dbHost) {
+    options = { projectId, credential: cert(contaDeServico(projectId)) };
   } else {
     throw new Error('Ambiente do backend não autorizado');
   }
@@ -92,12 +96,57 @@ export function servicos() {
     app,
     auth: getAuth(app),
     db: getFirestore(app),
-    appCheck: null,
+    appCheck: live ? getAppCheck(app) : null,
     appId: process.env.MD_FIREBASE_APP_ID,
     origin: process.env.MD_PUBLIC_ORIGIN
   };
 }
 
+// ---------- Produção (MD_BACKEND_MODE=live) ----------
+export const PROJETO_PRODUCAO = 'md-transportes-d36e1';
+
+// Conta de serviço vinda do cofre da Netlify. Aceita o JSON inteiro (ou em base64)
+// em MD_SERVICE_ACCOUNT_JSON, ou só os dois campos necessários (MD_SA_CLIENT_EMAIL e
+// MD_SA_PRIVATE_KEY), que cabem no limite de tamanho das variáveis das Functions.
+function contaDeServico(projectId) {
+  const bruto = process.env.MD_SERVICE_ACCOUNT_JSON;
+  let conta;
+  if (bruto) {
+    const texto = bruto.trim().startsWith('{') ? bruto : Buffer.from(bruto, 'base64').toString('utf8');
+    try { conta = JSON.parse(texto); } catch { throw new Error('Conta de serviço inválida'); }
+  } else {
+    conta = {
+      project_id: projectId,
+      client_email: process.env.MD_SA_CLIENT_EMAIL,
+      private_key: String(process.env.MD_SA_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+    };
+  }
+  if (conta.project_id !== projectId || !conta.client_email || !conta.private_key?.includes('PRIVATE KEY')) {
+    throw new Error('Conta de serviço ausente ou de outro projeto');
+  }
+  return { projectId: conta.project_id, clientEmail: conta.client_email, privateKey: conta.private_key };
+}
+
+// Par VAPID do Web Push. No ar, usa MD_VAPID_PUBLIC/MD_VAPID_PRIVATE se existirem;
+// senão, o mesmo par que a V1 já guardou no cofre da Netlify (Blobs md-alertas/vapid),
+// para os aparelhos inscritos continuarem recebendo. Só cria um par novo se não houver nenhum.
+let vapidEmCache = null;
 export async function chavesPush() {
-  throw new Error('Web Push externo desativado neste pacote');
+  if (process.env.MD_BACKEND_MODE !== 'live') throw new Error('Web Push externo desativado fora de produção');
+  if (vapidEmCache) return vapidEmCache;
+  const subject = process.env.MD_VAPID_SUBJECT || 'mailto:marcusvramos321@gmail.com';
+  let publicKey = process.env.MD_VAPID_PUBLIC, privateKey = process.env.MD_VAPID_PRIVATE;
+  if (!publicKey || !privateKey) {
+    const { getStore } = await import('@netlify/blobs');
+    const loja = getStore({ name: 'md-alertas', consistency: 'strong' });
+    let par = await loja.get('vapid', { type: 'json' });
+    if (!par?.publicKey || !par?.privateKey) {
+      const webpush = (await import('web-push')).default;
+      await loja.setJSON('vapid', webpush.generateVAPIDKeys());
+      par = await loja.get('vapid', { type: 'json' });
+    }
+    ({ publicKey, privateKey } = par);
+  }
+  vapidEmCache = { subject, publicKey, privateKey };
+  return vapidEmCache;
 }

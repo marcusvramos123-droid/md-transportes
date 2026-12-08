@@ -61,7 +61,9 @@ def main():
     for key in ("dependencies", "devDependencies"):
         assert package[key] == lock["packages"][""][key], f"Lockfile diverge em {key}"
     config = tomllib.loads((ROOT / "netlify.toml").read_text())
-    assert not config, "O pacote local não deve configurar deploy"
+    # Deploy só é permitido através da camada de produção (producao/aplicar.mjs), que troca a configuração DEV.
+    assert not config or "producao/aplicar.mjs" in config.get("build", {}).get("command", ""), \
+        "Deploy sem a camada de produção"
     assert "node development/emulators.mjs serve" in package["scripts"]["dev:serve"]
     ET.parse(ROOT / "sitemap.xml")
     assert json.loads((ROOT / "firestore.indexes.json").read_text())["indexes"]

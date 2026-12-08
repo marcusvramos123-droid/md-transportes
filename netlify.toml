@@ -1,1 +1,52 @@
-# Pacote exclusivamente local. Execute npm run dev:serve.
+# MD Transportes V2 — publicação na Netlify (produção).
+# O build gera o artefato DEV (development/build.mjs) e a camada de produção
+# (producao/aplicar.mjs) troca configuração, links e dados reais. Se sobrar
+# qualquer resíduo de desenvolvimento, o build falha e nada é publicado.
+[build]
+  command = "npm run build && node producao/aplicar.mjs _site"
+  publish = "_site"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "24"
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+  NPM_FLAGS = "--ignore-scripts"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin", "pdf-lib", "web-push"]
+
+# Atualizações chegam logo nos celulares
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/versao.json"
+  [headers.values]
+    Cache-Control = "no-cache, no-store"
+[[headers]]
+  for = "/firebase-config.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/*.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+# Segurança em todas as páginas (a CSP completa vem na meta de cada página)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(self), geolocation=(self), microphone=(), payment=()"
+    Strict-Transport-Security = "max-age=31536000"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+# O acompanhamento do cliente não pode ir para cache nem vazar o link
+[[headers]]
+  for = "/acompanhar.html"
+  [headers.values]
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"

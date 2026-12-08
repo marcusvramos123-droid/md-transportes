@@ -177,7 +177,7 @@ service cloud.firestore {
 
     // ---------- Informações do site (telefone, horários, serviços) ----------
     match /config/{doc} {
-      allow read: if true;        // o site precisa ler
+      allow read: if doc == 'site' || isAdmin();  // o site só precisa do documento "site"
       allow write: if isAdmin();  // só você edita
     }
   }
