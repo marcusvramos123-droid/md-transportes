@@ -8,7 +8,8 @@ import { readFile, writeFile, readdir, copyFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ORIGEM = 'https://bright-klepon-70c3d3.netlify.app';
+// Endereço principal do site: a Netlify informa o domínio principal em URL durante o build.
+const ORIGEM = (process.env.MD_SITE_URL || process.env.URL || 'https://bright-klepon-70c3d3.netlify.app').replace(/\/$/, '');
 const aqui = fileURLToPath(new URL('.', import.meta.url));
 const site = process.argv[2];
 if (!site) { console.error('Uso: node producao/aplicar.mjs <pasta _site>'); process.exit(1); }
@@ -33,9 +34,13 @@ const gravar = (p, s) => writeFile(join(site, p), s);
 // ---------- 1. Arquivos inteiros trocados pela versão de produção ----------
 for (const nome of ['firebase-config.js', 'analytics.js', 'robots.txt', 'sitemap.xml']) {
   await stat(join(site, nome)).catch(() => falhar(`${nome} não existe no _site`));
-  await copyFile(join(aqui, nome), join(site, nome));
+  if (nome.endsWith('.txt') || nome.endsWith('.xml')) {
+    const s = await readFile(join(aqui, nome), 'utf8');
+    await writeFile(join(site, nome), s.replaceAll('https://bright-klepon-70c3d3.netlify.app', ORIGEM));
+  } else await copyFile(join(aqui, nome), join(site, nome));
   feito.push(`substituído ${nome}`);
 }
+feito.push(`endereço principal: ${ORIGEM}`);
 
 // ---------- 2. Trocas de texto em todos os arquivos (fora de vendor/) ----------
 // [de, para, mínimo de ocorrências no site inteiro]

@@ -30,9 +30,13 @@ export function metodo(req, ...permitidos) {
   if (!permitidos.includes(req.method)) throw new HttpError(405, 'metodo');
 }
 
+// MD_PUBLIC_ORIGIN aceita uma lista separada por vírgula (domínio próprio + endereço
+// antigo da Netlify), para os apps já instalados continuarem funcionando na troca de domínio.
 export function validarOrigem(req, origin) {
-  if (!origin || new URL(req.url).origin !== origin ||
-      (req.method !== 'GET' && req.headers.get('origin') !== origin)) {
+  const permitidas = String(origin || '').split(',').map(o => o.trim()).filter(Boolean);
+  const daRequisicao = new URL(req.url).origin;
+  if (!permitidas.includes(daRequisicao) ||
+      (req.method !== 'GET' && req.headers.get('origin') !== daRequisicao)) {
     throw new HttpError(403, 'origem');
   }
 }

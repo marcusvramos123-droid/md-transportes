@@ -29,7 +29,7 @@ Quando chegar uma fase nova, copie os fontes novos por cima e rode `npm run buil
 |---|---|
 | `MD_BACKEND_MODE` | `live` |
 | `MD_FIREBASE_PROJECT` | `md-transportes-d36e1` |
-| `MD_PUBLIC_ORIGIN` | `https://bright-klepon-70c3d3.netlify.app` |
+| `MD_PUBLIC_ORIGIN` | `https://SEU-DOMINIO,https://www.SEU-DOMINIO,https://bright-klepon-70c3d3.netlify.app` (lista separada por vírgula: domínio próprio + endereço antigo, para os apps já instalados) |
 | `MD_FIREBASE_APP_ID` | `1:888788545624:web:823219691e24e0b08a1a2d` |
 | `MD_VAPID_SUBJECT` | `mailto:marcusvramos321@gmail.com` |
 | `MD_SA_CLIENT_EMAIL` | e-mail da conta de serviço (Firebase → Configurações → Contas de serviço) |
@@ -44,3 +44,7 @@ Use `MD_SERVICE_ACCOUNT_JSON` (o JSON inteiro) no lugar das duas últimas, se co
 3. Criar a política de TTL em `_rastreioLimites`, no campo `expiraEm`.
 4. Fazer um backup completo do Firestore.
 5. Publicar regras, Functions e site juntos, e testar em iPhone e Android.
+
+## Domínio próprio
+
+O endereço principal vem da Netlify (variável `URL` no build). Ao trocar o domínio principal, canonical, sitemap e robots acompanham sozinhos. Também é preciso acrescentar o domínio em três lugares: Firebase Authentication (Domínios autorizados), chave reCAPTCHA Enterprise do App Check (Domínios) e `MD_PUBLIC_ORIGIN`.
