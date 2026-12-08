@@ -14,7 +14,6 @@
 
 [functions]
   node_bundler = "esbuild"
-  external_node_modules = ["firebase-admin", "pdf-lib", "web-push"]
 
 # Atualizações chegam logo nos celulares
 [[headers]]
