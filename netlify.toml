@@ -8,7 +8,8 @@
   functions = "netlify/functions"
 
 [build.environment]
-  NODE_VERSION = "24"
+  NODE_VERSION = "22"
+  AWS_LAMBDA_JS_RUNTIME = "nodejs22.x"
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
   NPM_FLAGS = "--ignore-scripts"
 
