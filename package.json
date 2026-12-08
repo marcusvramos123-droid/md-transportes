@@ -35,6 +35,9 @@
     "@firebase/firestore": {
       "@grpc/grpc-js": "1.14.7"
     },
-    "tar": "8.1.4"
+    "tar": "8.1.4",
+    "jwks-rsa": {
+      "jose": "5.10.0"
+    }
   }
 }
