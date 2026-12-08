@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 ws://127.0.0.1:8080; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; frame-src 'self' blob:">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#e6f1fa">
+  <title>Acompanhamento · MD Transportes</title>
+  <link rel="icon" href="icons/favicon-64.png">
+  <link rel="stylesheet" href="styles/tailwind.css">
+  <link rel="stylesheet" href="styles/design.css">
+</head>
+<body class="min-h-screen bg-sky-100 text-navy-900">
+  <main class="mx-auto max-w-lg px-4 py-8">
+    <header class="mb-5 flex items-center gap-3">
+      <img src="icons/logo-compass.svg" alt="MD Transportes" class="h-12 w-12 object-contain">
+      <h1 class="font-display text-2xl font-bold">Acompanhamento</h1>
+    </header>
+    <section class="md-card">
+      <p id="avisoRastreio" role="status" class="md-feedback">Carregando acompanhamento…</p>
+      <h2 id="pedidoRastreio" class="hidden mt-3 font-bold"></h2>
+      <div id="progressoRastreio" class="hidden mt-2 text-sm text-slate-600">
+        <p id="progressoRastreioTexto"></p>
+        <progress class="md-progress mt-1" aria-labelledby="progressoRastreioTexto"></progress>
+      </div>
+      <ol id="linhaRastreio" class="md-timeline hidden mt-4" aria-label="Histórico do pedido"></ol>
+      <div class="mt-4 flex flex-wrap gap-3">
+        <button id="recarregarRastreio" type="button" class="md-button hidden">Atualizar</button>
+        <button id="copiarRastreio" type="button" class="md-button md-button--secondary hidden">Copiar link privado</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="pages/acompanhar.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+  .tab[aria-selected="true"] { background: #fff; color: #0c1016; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+.admin-filtros {
+  display: grid;
+  gap: .75rem;
+}
+
+@media (min-width: 640px) {
+  .admin-filtros { grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) auto; }
+}
+
+#lista .field.status { width: auto; max-width: 100%; }

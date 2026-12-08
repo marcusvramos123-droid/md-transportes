@@ -1,18 +1,20 @@
 rules_version = '2';
 
-// =====================================================================
-//  REGRAS DE SEGURANÇA — MD Transportes
-//  Administrador: marcusvramos321@gmail.com (o usuário de Authentication).
-//  Para dar acesso a outra pessoa, inclua o e-mail dela na lista de isAdmin().
-//  Publicar: Firestore Database → Regras → Publicar.
-// =====================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Quem pode ver e gerenciar tudo (pode colocar mais de um e-mail)
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email in ['marcusvramos321@gmail.com'];
+        && request.auth.token.get('mdAdmin', false) == true
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function transicao(origem, destino) {
+      return (origem == 'nova' && destino in ['orcamento', 'cancelada'])
+        || (origem == 'orcamento' && destino in ['agendado', 'cancelada'])
+        || (origem == 'agendado' && destino in ['andamento', 'cancelada'])
+        || (origem == 'andamento' && destino in ['concluida', 'cancelada'])
+        || (origem == 'cancelada' && destino == 'nova');
     }
 
     function texto(v, min, max) {
@@ -24,7 +26,7 @@ service cloud.firestore {
       // Qualquer visitante pode CRIAR uma cotação, só com os campos certos
       // (o site envia os campos básicos; o app envia também e-mail e detalhes do serviço)
       allow create: if request.resource.data.keys().hasOnly(
-                         ['protocolo','nome','contato','email','servico','origem','destino','descricao','detalhes','status','fonte','createdAt'])
+                         ['protocolo','nome','contato','email','servico','origem','destino','descricao','detalhes','status','fonte','createdAt','alertaHash','rastreioHash'])
                     && texto(request.resource.data.nome, 1, 120)
                     && texto(request.resource.data.contato, 0, 30)
                     && request.resource.data.servico in
@@ -32,8 +34,18 @@ service cloud.firestore {
                     && texto(request.resource.data.origem, 0, 120)
                     && texto(request.resource.data.destino, 0, 120)
                     && texto(request.resource.data.descricao, 1, 2000)
-                    && texto(request.resource.data.get('protocolo', ''), 0, 12)
+                    && (!('protocolo' in request.resource.data)
+                        || (id.matches('^[A-Za-z0-9]{20}$')
+                            && request.resource.data.protocolo == ('MD-' + id.replace('^[A-Za-z0-9]{14}', '').upper())))
                     && texto(request.resource.data.get('email', ''), 0, 120)
+                    && (!('alertaHash' in request.resource.data)
+                        || ('protocolo' in request.resource.data
+                            && request.resource.data.alertaHash is string
+                            && request.resource.data.alertaHash.matches('^[a-f0-9]{64}$')))
+                    && (!('rastreioHash' in request.resource.data)
+                        || ('protocolo' in request.resource.data
+                            && request.resource.data.rastreioHash is string
+                            && request.resource.data.rastreioHash.matches('^[a-f0-9]{64}$')))
                     && request.resource.data.get('detalhes', {}) is map
                     && request.resource.data.get('detalhes', {}).size() <= 15
                     && request.resource.data.status == 'nova'
@@ -41,18 +53,27 @@ service cloud.firestore {
                     && request.resource.data.createdAt == request.time;
 
       // Só o administrador pode ler, mudar status/anotações e excluir
-      allow read, delete: if isAdmin();
-      // Pipeline: Novo → Orçamento enviado → Agendado → Em execução → Entregue (ou Cancelado)
-      allow update: if isAdmin()
-                    && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status','notas','valor','agendadoPara','equipe','posVenda','etapaEm'])
-                    && request.resource.data.status in ['nova','orcamento','agendado','andamento','concluida','cancelada']
-                    && texto(request.resource.data.get('notas', ''), 0, 2000)
-                    && (request.resource.data.get('valor', 0) is number && request.resource.data.get('valor', 0) >= 0 && request.resource.data.get('valor', 0) <= 10000000)
-                    && texto(request.resource.data.get('agendadoPara', ''), 0, 20)
-                    && texto(request.resource.data.get('equipe', ''), 0, 120)
-                    && request.resource.data.get('posVenda', false) is bool
-                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['etapaEm']) || request.resource.data.etapaEm == request.time);
+      allow read: if isAdmin();
+      allow delete: if isAdmin() && !('ordemId' in resource.data);
+      allow update: if isAdmin() && atualizacaoCotacao();
+    }
+
+    function atualizacaoCotacao() {
+      let d = request.resource.data;
+      let campos = d.diff(resource.data).affectedKeys();
+      return (!('ordemId' in resource.data) || campos.hasOnly(['notas','posVenda']))
+        && campos.hasOnly(['status','notas','valor','agendadoPara','equipe','posVenda','etapaEm'])
+        && (campos.hasAny(['status'])
+          ? transicao(resource.data.get('status', 'nova'), d.status)
+            && (!('rastreioHash' in resource.data) || d.status != 'agendado')
+            && campos.hasAny(['etapaEm']) && d.etapaEm == request.time
+          : !campos.hasAny(['etapaEm']))
+        && (!campos.hasAny(['notas']) || texto(d.notas, 0, 2000))
+        && (!campos.hasAny(['valor']) || (d.valor is number && d.valor >= 0 && d.valor <= 10000000))
+        && (!campos.hasAny(['agendadoPara']) || (d.agendadoPara is string
+          && (d.agendadoPara == '' || d.agendadoPara.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$'))))
+        && (!campos.hasAny(['equipe']) || texto(d.equipe, 0, 120))
+        && (!campos.hasAny(['posVenda']) || (d.posVenda is bool && (!d.posVenda || d.status == 'concluida')));
     }
 
     // ---------- EQUIPE: funcionários, ponto e entregas ----------
@@ -83,12 +104,15 @@ service cloud.firestore {
     // Cadastro de funcionários: só o dono cria e bloqueia; cada um lê o próprio
     match /equipe/{uid} {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
-      allow write: if isAdmin();
+      allow update: if isAdmin()
+                    && resource.data.get('provisionando', false) == false
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo'])
+                    && request.resource.data.ativo is bool;
     }
 
     // Ponto: o funcionário só cria o próprio registro, com a hora do servidor; ninguém edita
     match /ponto/{id} {
-      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || (membroAtivo() && resource.data.uid == request.auth.uid);
       allow create: if membroAtivo()
                     && request.resource.data.keys().hasOnly(['uid','nome','tipo','foto','dia','obs','endereco','lat','lng','precisao','createdAt'])
                     && request.resource.data.uid == request.auth.uid
@@ -105,7 +129,7 @@ service cloud.firestore {
 
     // Entregas: o motorista bipa a nota (id = chave de 44 números) e depois registra a entrega com a foto do canhoto
     match /entregas/{chave} {
-      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || (membroAtivo() && resource.data.uid == request.auth.uid);
       allow create: if membroAtivo()
                     && chave.matches('^[0-9]{44}$')
                     && request.resource.data.keys().hasOnly(['uid','nome','chave','cnpj','numero','serie','status','dia','coletadaEm'])
@@ -119,7 +143,8 @@ service cloud.firestore {
                     && chave.matches('^[0-9]{6}' + request.resource.data.cnpj + '[0-9]{24}$')
                     && diaHoje(request.resource.data.dia)
                     && request.resource.data.coletadaEm == request.time;
-      allow update: if isAdmin()
+      allow update: if !('ordemId' in resource.data) && !('ordemId' in request.resource.data)
+                    && (isAdmin()
                     || (membroAtivo()
                         && resource.data.uid == request.auth.uid
                         && resource.data.status == 'rota'
@@ -129,13 +154,25 @@ service cloud.firestore {
                         && foto(request.resource.data.foto)
                         && texto(request.resource.data.recebedor, 1, 80)
                         && (!('conferencia' in request.resource.data) || request.resource.data.conferencia in ['camera', 'digitada'])
-                        && (!('conferencia' in request.resource.data) || request.resource.data.conferencia == 'digitada' || foto(request.resource.data.fotoNota))
+                        && (!('conferencia' in request.resource.data) || request.resource.data.conferencia == 'digitada' || foto(request.resource.data.get('fotoNota', '')))
                         && (!('fotoNota' in request.resource.data) || foto(request.resource.data.fotoNota))
                         && texto(request.resource.data.get('endereco', ''), 0, 160)
                         && diaHoje(request.resource.data.diaEntrega)
                         && gps(request.resource.data)
-                        && request.resource.data.entregueEm == request.time);
-      allow delete: if isAdmin();
+                        && request.resource.data.entregueEm == request.time));
+      allow delete: if isAdmin() && !('ordemId' in resource.data);
+    }
+
+    // Ordens e eventos são gravados exclusivamente pela Function transacional.
+    match /ordens/{id} {
+      allow read: if isAdmin() || (membroAtivo() && resource.data.responsavelUid == request.auth.uid);
+      match /eventos/{evento} {
+        allow read: if isAdmin();
+      }
+    }
+
+    match /avisosEquipe/{uid}/ordens/{ordem} {
+      allow read: if membroAtivo() && request.auth.uid == uid;
     }
 
     // ---------- Informações do site (telefone, horários, serviços) ----------

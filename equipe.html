@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 ws://127.0.0.1:8080; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; frame-src 'self' blob:">
+<meta name="robots" content="noindex, nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -12,38 +14,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MD Equipe">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="vendor/tailwind-3.4.17.js"></script>
-<script>
-  tailwind.config = { theme: { extend: {
-    colors: { navy: { 950: '#0f1722', 900: '#16202c', 800: '#243142', 700: '#334155' }, amber: { 400: '#4fa8e0', 500: '#1f74c0', 600: '#195f9e' }, mist: '#f3f6f9', sky: { 50: '#f2f8fd', 100: '#e6f1fa', 200: '#cfe4f4' }, md: { red: '#e41e2c', sky: '#55b0e3' } },
-    fontFamily: { sans: ['Montserrat', 'system-ui', 'sans-serif'], display: ['Cinzel', 'Georgia', 'serif'] } } } }
-</script>
+<link rel="stylesheet" href="styles/tailwind.css">
 <script src="vendor/lucide-0.460.0.min.js"></script>
-<style>
-  html, body { overscroll-behavior-y: none; }
-  body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
-  *, *::before, *::after { min-width: 0; }
-  .safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
-  .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
-  .field { width: 100%; font-size: 16px; padding: .75rem .9rem; border-radius: .8rem; border: 1.5px solid #d6dce8; background: #fff; color: #16202c; }
-  .field:focus { outline: none; border-color: #1f74c0; box-shadow: 0 0 0 4px rgba(31,116,192,.18); }
-  :focus-visible { outline: 3px solid #1f74c0; outline-offset: 2px; }
-  .tabbtn[aria-current="page"] { color: #195f9e; }
-  .tabbtn[aria-current="page"] .tabdot { opacity: 1; }
-  .press { transition: transform .12s ease; } .press:active { transform: scale(.97); }
-  .screen { animation: entra .25s ease both; }
-  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  #toast { transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
-  #toast.off { transform: translate(-50%, -140%); opacity: 0; pointer-events: none; }
-  #leitor video { border-radius: 1rem; }
-</style>
+<link rel="stylesheet" href="styles/equipe.css">
+<link rel="stylesheet" href="styles/design.css">
 </head>
 
 <body class="bg-sky-200 font-sans text-navy-900 antialiased">
-<div class="relative mx-auto flex min-h-[100dvh] max-w-[520px] flex-col bg-mist shadow-2xl">
+<div class="md-shell relative mx-auto flex min-h-[100dvh] max-w-[520px] flex-col bg-mist shadow-2xl">
 
   <!-- Login -->
   <section id="vLogin" class="hidden flex-1 bg-gradient-to-b from-sky-200 to-mist p-6 pt-16">
@@ -54,7 +32,7 @@
       <div><label for="usuario" class="mb-1.5 block text-sm font-semibold">Usuário</label><input id="usuario" class="field" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
       <div><label for="senha" class="mb-1.5 block text-sm font-semibold">Senha</label><input id="senha" type="password" class="field" autocomplete="current-password" required></div>
       <p id="loginMsg" class="hidden rounded-lg px-3 py-2 text-sm" role="alert"></p>
-      <button class="press min-h-[50px] w-full rounded-xl bg-amber-500 font-bold text-white">Entrar</button>
+      <button class="md-button mt-2 w-full">Entrar</button>
       <p class="text-center text-xs text-slate-500">O usuário e a senha são entregues pelo escritório da MD. O dono entra com o e-mail dele.</p>
       <a href="app.html?cliente=1" class="flex min-h-[40px] w-full items-center justify-center gap-1.5 text-sm font-semibold text-slate-500">← Voltar ao app da MD Transportes</a>
     </form>
@@ -64,13 +42,15 @@
   <div id="vApp" class="hidden flex-1 flex-col">
     <header class="safe-top sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pb-3 backdrop-blur">
       <img src="icons/logo-compass.svg" alt="" class="h-9 w-auto">
-      <div class="flex-1 leading-tight"><p id="olaNome" class="font-display text-lg font-bold">Equipe MD</p><p id="sinal" class="text-xs font-medium text-slate-500">Conectando…</p></div>
+      <div class="flex-1 leading-tight"><p id="olaNome" class="font-display text-lg font-bold">Equipe MD</p><p id="sinal" role="status" class="md-badge mt-1">Conectando…</p></div>
       <button id="sair" class="grid h-11 w-11 place-items-center rounded-xl bg-sky-100 text-amber-500" aria-label="Sair"><i data-lucide="log-out" class="h-5 w-5"></i></button>
     </header>
-    <main id="tela" class="flex-1 pb-28"></main>
-    <nav class="safe-bottom fixed bottom-0 left-1/2 z-30 grid w-full max-w-[520px] -translate-x-1/2 grid-cols-2 border-t border-slate-200 bg-white/95 text-xs font-semibold text-slate-500 backdrop-blur">
+    <button class="md-skip md-button" type="button" data-md-conteudo>Ir para o conteúdo</button>
+    <main id="tela" tabindex="-1" class="flex-1 pb-28"></main>
+    <nav class="safe-bottom fixed bottom-0 left-1/2 z-30 grid w-full max-w-[520px] -translate-x-1/2 grid-cols-3 border-t border-slate-200 bg-white/95 text-xs font-semibold text-slate-500 backdrop-blur" aria-label="Navegação da equipe">
       <a href="#ponto" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="ponto"><i data-lucide="clock" class="h-6 w-6"></i>Ponto<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
       <a href="#entregas" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="entregas"><i data-lucide="package-check" class="h-6 w-6"></i>Entregas<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
+      <a href="#tarefas" class="tabbtn flex min-h-[58px] flex-col items-center justify-center gap-1" data-tab="tarefas"><i data-lucide="clipboard-list" class="h-6 w-6"></i>Tarefas<span class="tabdot h-1 w-1 rounded-full bg-md-red opacity-0"></span></a>
     </nav>
   </div>
 
@@ -114,370 +94,7 @@
   <div id="toast" class="off fixed left-1/2 top-4 z-[60] w-[92%] max-w-[480px] -translate-x-1/2 rounded-2xl bg-navy-900 px-4 py-3 text-sm font-semibold text-white shadow-xl" role="status"></div>
 </div>
 
-<script type="module">
-import { firebaseConfig, ADMINS, protegerApp } from './firebase-config.js';
-
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {} };
-const show = v => ['vLogin', 'vApp', 'vSemAcesso', 'vDono'].forEach(x => { $(x).classList.toggle('hidden', x !== v); if (x === 'vApp') $(x).classList.toggle('flex', v === 'vApp'); });
-const z = n => String(n).padStart(2, '0');
-const diaDe = d => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());   // AAAA-MM-DD em Manaus
-const hora = t => { const d = t?.toDate ? t.toDate() : (t ? new Date(t) : null); return d ? `${z(d.getHours())}:${z(d.getMinutes())}` : 'enviando…'; };
-let toastT;
-const toast = t => { const e = $('toast'); e.textContent = t; e.classList.remove('off'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add('off'), 3200); };
-const bip = () => { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 1320; o.connect(g); g.connect(c.destination); g.gain.value = .15; o.start(); o.stop(c.currentTime + .12); navigator.vibrate && navigator.vibrate(60); } catch (e) {} };
-const DOMINIO = '@equipe.mdtransportes.com.br';
-const paraEmail = u => u.includes('@') ? u.trim().toLowerCase() : u.trim().toLowerCase().replace(/\s+/g, '.') + DOMINIO;
-
-/* ---------- Nota fiscal: chave de acesso de 44 números ---------- */
-function lerChave(txt) {
-  const m = String(txt || '').replace(/\D/g, ' ').match(/\d{44}/) || String(txt || '').replace(/\D/g, '').match(/^\d{44}$/);
-  if (!m) return null;
-  const c = m[0];
-  let soma = 0, peso = 2;
-  for (let i = 42; i >= 0; i--) { soma += Number(c[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
-  const r = soma % 11, dv = r < 2 ? 0 : 11 - r;
-  if (dv !== Number(c[43])) return null;
-  return { chave: c, cnpj: c.slice(6, 20), numero: String(Number(c.slice(25, 34))), serie: String(Number(c.slice(22, 25))) };
-}
-const fmtCnpj = c => c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : (c || '');
-
-/* ---------- Foto: abre a câmera e reduz o tamanho ---------- */
-// Endereço aproximado a partir do GPS (OpenStreetMap, grátis). Se não responder em 4 s, fica só a coordenada.
-async function endereco(g) {
-  if (!g) return '';
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=pt-BR&lat=${g.lat}&lon=${g.lng}`, { signal: ctl.signal });
-    clearTimeout(t); const j = await r.json(); const a = j.address || {};
-    return [[a.road, a.house_number].filter(Boolean).join(', '), a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village].filter(Boolean).join(' · ').slice(0, 160);
-  } catch (e) { return ''; }
-}
-const dataHora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-function linhasLocal(g, end) {
-  return [end || (g ? 'Endereço não encontrado' : 'Sem localização (GPS desligado)'), g ? `GPS ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} (±${g.precisao} m)` : ''].filter(Boolean);
-}
-// Desenha o carimbo (data, hora, local) na parte de baixo da foto
-const medidasCarimbo = (w, n) => { const fs = Math.max(14, Math.round(w / 32)), lh = Math.round(fs * 1.35), pad = Math.round(fs * .7); return { fs, lh, pad, h: pad * 2 + lh * n }; };
-// Versão que acrescenta uma faixa ABAIXO da foto (não cobre nada da imagem)
-function comFaixa(cv, linhas) {
-  const { h } = medidasCarimbo(cv.width, linhas.length);
-  const novo = document.createElement('canvas'); novo.width = cv.width; novo.height = cv.height + h;
-  const c = novo.getContext('2d'); c.fillStyle = '#0f1722'; c.fillRect(0, 0, novo.width, novo.height); c.drawImage(cv, 0, 0);
-  carimbar(novo, linhas); return novo;
-}
-function carimbar(cv, linhas) {
-  const c = cv.getContext('2d'), w = cv.width, { fs, lh, pad, h } = medidasCarimbo(w, linhas.length);
-  c.fillStyle = 'rgba(15,23,34,.72)'; c.fillRect(0, cv.height - h, w, h);
-  c.fillStyle = '#e41e2c'; c.fillRect(0, cv.height - h, Math.max(4, fs / 3), h);
-  c.textBaseline = 'top';
-  linhas.forEach((t, i) => { c.font = `${i === 0 ? 700 : 500} ${fs}px Montserrat, Arial, sans-serif`; c.fillStyle = i === 0 ? '#ffffff' : '#dbe7f3'; c.fillText(String(t).slice(0, 70), pad + fs / 3, cv.height - h + pad + i * lh); });
-}
-function tirarFoto(qual, larguraMax, carimbo) {
-  return new Promise(resolve => {
-    const inp = $(qual === 'selfie' ? 'camSelfie' : 'camTraseira');
-    inp.value = '';
-    inp.onchange = () => {
-      const f = inp.files && inp.files[0]; if (!f) return resolve(null);
-      const img = new Image(), url = URL.createObjectURL(f);
-      img.onload = async () => {
-        const esc_ = Math.min(1, larguraMax / Math.max(img.width, img.height));
-        let cv = document.createElement('canvas'); cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        URL.revokeObjectURL(url);
-        if (carimbo) { try { cv = comFaixa(cv, await carimbo()); } catch (e) {} }
-        let q = .7, data = cv.toDataURL('image/jpeg', q);
-        while (data.length > 380000 && q > .3) { q -= .1; data = cv.toDataURL('image/jpeg', q); }
-        resolve(data);
-      };
-      img.onerror = () => resolve(null);
-      img.src = url;
-    };
-    inp.click();
-  });
-}
-// Localização: pedida assim que o app abre (no iPhone, pedir junto com a câmera faz o aviso sumir)
-// e mantida atualizada enquanto o app está aberto.
-let ultimaPos = null, estadoGps = 'pedindo', vigia = null;
-const paraPos = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy), em: Date.now() });
-function mostrarGps() {
-  const el = document.getElementById('gpsStatus'); if (!el) return;
-  const txt = { ok: '📍 Localização ativa', pedindo: '📍 Buscando localização…', negado: '⚠️ Localização bloqueada — toque para ver como liberar', erro: '⚠️ Sem sinal de GPS — toque para tentar de novo' }[estadoGps];
-  el.textContent = txt; el.className = 'mt-3 block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ' + (estadoGps === 'ok' ? 'bg-emerald-50 text-emerald-800' : estadoGps === 'pedindo' ? 'bg-sky-100 text-navy-800' : 'bg-amber-50 text-amber-800');
-}
-function ligarGps() {
-  if (!navigator.geolocation) { estadoGps = 'erro'; mostrarGps(); return; }
-  estadoGps = ultimaPos ? 'ok' : 'pedindo'; mostrarGps();
-  const ok = p => { ultimaPos = paraPos(p); estadoGps = 'ok'; mostrarGps(); };
-  const falha = e => { if (!ultimaPos) { estadoGps = e && e.code === 1 ? 'negado' : 'erro'; mostrarGps(); } };
-  navigator.geolocation.getCurrentPosition(ok, falha, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
-  if (vigia === null) vigia = navigator.geolocation.watchPosition(ok, falha, { enableHighAccuracy: true, maximumAge: 30000 });
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && eu) ligarGps(); });
-const localizar = () => new Promise(resolve => {
-  if (ultimaPos && Date.now() - ultimaPos.em < 120000) { const { em, ...g } = ultimaPos; return resolve(g); }
-  if (!navigator.geolocation) return resolve(null);
-  navigator.geolocation.getCurrentPosition(p => { ultimaPos = paraPos(p); estadoGps = 'ok'; mostrarGps(); const { em, ...g } = ultimaPos; resolve(g); },
-    () => { if (ultimaPos) { const { em, ...g } = ultimaPos; resolve(g); } else resolve(null); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
-});
-
-const V = '10.12.2';
-const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-const { getFirestore, collection, query, where, onSnapshot, doc, getDoc, setDoc, updateDoc, serverTimestamp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
-const app = initializeApp(firebaseConfig, 'md-equipe'); await protegerApp(app);   // sessão separada da do dono
-const auth = getAuth(app), db = getFirestore(app);
-
-let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false;
-const lidas = [];   // notas lidas nesta sessão do leitor
-const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
-let modoEntrega = null;  // nota que está sendo conferida na entrega
-
-$('loginForm').addEventListener('submit', async ev => {
-  ev.preventDefault();
-  const m = $('loginMsg');
-  try { await signInWithEmailAndPassword(auth, paraEmail($('usuario').value), $('senha').value); }
-  catch (e) { m.textContent = e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'Usuário ou senha incorretos.'; m.className = 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700'; }
-});
-const sair = () => { try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
-$('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair); $('sairDono').addEventListener('click', () => { try { localStorage.removeItem('md_dono'); } catch (e) {} signOut(auth); });
-
-onAuthStateChanged(auth, async user => {
-  paradas.forEach(f => f()); paradas = [];
-  if (!user) { try { localStorage.removeItem('md_equipe'); } catch (e) {} show('vLogin'); return; }
-  if ((ADMINS || []).includes((user.email || '').toLowerCase())) { show('vDono'); return; }
-  eu = user;
-  try { const s = await getDoc(doc(db, 'equipe', user.uid)); perfil = s.exists() ? s.data() : null; } catch (e) { perfil = null; }
-  if (!perfil || perfil.ativo === false) { show('vSemAcesso'); return; }
-  try { localStorage.setItem('md_equipe', '1'); } catch (e) {}
-  $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
-  show('vApp'); ouvir(); rota(); icons(); ligarGps();
-});
-
-function ouvir() {
-  const dia = hoje();
-  const ok = () => { $('sinal').innerHTML = '<span class="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"></span>Conectado · ' + esc(perfil.funcao || 'Equipe'); };
-  const falhou = () => { $('sinal').textContent = 'Sem conexão — o que você registrar será enviado quando voltar.'; };
-  paradas.push(onSnapshot(query(collection(db, 'ponto'), where('uid', '==', eu.uid), where('dia', '==', dia)), s => {
-    pontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt?.toMillis?.() ?? Date.now()) - (b.createdAt?.toMillis?.() ?? Date.now()));
-    ok(); rota(true);
-  }, falhou));
-  paradas.push(onSnapshot(query(collection(db, 'entregas'), where('uid', '==', eu.uid), where('status', '==', 'rota')), s => {
-    emRota = s.docs.map(d => ({ id: d.id, ...d.data() })); rota(true);
-  }, falhou));
-  paradas.push(onSnapshot(query(collection(db, 'entregas'), where('uid', '==', eu.uid), where('diaEntrega', '==', dia)), s => {
-    entreguesHoje = s.docs.map(d => ({ id: d.id, ...d.data() })); rota(true);
-  }, falhou));
-}
-
-/* ---------- Telas ---------- */
-function telaPonto() {
-  const ultimo = pontos[pontos.length - 1];
-  const proximo = ultimo && ultimo.tipo === 'entrada' ? 'saida' : 'entrada';
-  const ehEntrada = proximo === 'entrada';
-  const dataTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
-  return `
-  <section class="p-4">
-    <p class="text-sm capitalize text-slate-500">${esc(dataTxt)}</p>
-    <div class="mt-3 rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200">
-      <p class="text-sm font-semibold text-slate-500">Próximo registro</p>
-      <p class="mt-1 text-3xl font-extrabold ${ehEntrada ? 'text-emerald-700' : 'text-md-red'}">${ehEntrada ? 'Entrada' : 'Saída'}</p>
-      <label for="onde" class="mt-4 block text-left text-sm font-semibold">Onde você está? <span class="font-normal text-slate-500">(opcional)</span></label>
-      <input id="onde" class="field mt-1.5" maxlength="80" placeholder="Ex.: Galpão MD, cliente Loja X">
-      <button id="baterPonto" data-tipo="${proximo}" class="press mt-4 flex min-h-[64px] w-full items-center justify-center gap-3 rounded-2xl ${ehEntrada ? 'bg-emerald-600' : 'bg-md-red'} text-lg font-extrabold text-white" ${enviando ? 'disabled' : ''}>
-        <i data-lucide="camera" class="h-6 w-6"></i>${enviando ? 'Enviando…' : (ehEntrada ? 'Tirar foto e marcar entrada' : 'Tirar foto e marcar saída')}
-      </button>
-      <button id="gpsStatus" type="button" class="mt-3 block w-full rounded-xl bg-sky-100 px-3 py-2 text-left text-sm font-semibold">📍 Buscando localização…</button>
-      <p class="mt-3 text-xs text-slate-500">A hora é a do servidor da MD e a foto sai com data, hora e local.</p>
-    </div>
-    <h2 class="mt-6 font-bold">Hoje</h2>
-    ${pontos.length ? `<ol class="mt-2 space-y-2">${pontos.map(p => `
-      <li class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
-        <img src="${esc(p.foto)}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover">
-        <div class="flex-1"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hora(p.createdAt)}</p>
-        <p class="text-xs text-slate-500">${esc(p.endereco || p.obs || '')}${p.lat ? '' : ' · sem localização'}</p></div>
-      </li>`).join('')}</ol>` : '<p class="mt-2 text-sm text-slate-500">Nenhum registro hoje ainda.</p>'}
-  </section>`;
-}
-
-function cardNota(n, entregar) {
-  return `
-  <li class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-    <div class="flex items-start gap-3">
-      <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl ${entregar ? 'bg-sky-100 text-amber-500' : 'bg-emerald-50 text-emerald-700'}"><i data-lucide="${entregar ? 'file-text' : 'check'}" class="h-5 w-5"></i></span>
-      <div class="flex-1"><p class="font-bold">NF ${esc(n.numero)}${n.serie ? ' · série ' + esc(n.serie) : ''}</p>
-      <p class="text-xs text-slate-500">Emitente ${esc(fmtCnpj(n.cnpj))}</p>
-      <p class="text-xs text-slate-500">${entregar ? 'Coletada às ' + hora(n.coletadaEm) : 'Entregue às ' + hora(n.entregueEm) + (n.recebedor ? ' · recebido por ' + esc(n.recebedor) : '')}</p></div>
-      ${entregar ? '' : `<img src="${esc(n.foto)}" alt="Canhoto" class="h-12 w-12 shrink-0 rounded-lg object-cover">`}
-    </div>
-    ${entregar ? (conferidas[n.id] ? `
-    <p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">✓ Nota conferida ${conferidas[n.id].conferencia === 'camera' ? 'pela câmera' : '(chave digitada)'}</p>
-    <label class="mt-3 block text-sm font-semibold" for="rec-${n.id}">Quem recebeu?</label>
-    <input id="rec-${n.id}" class="field mt-1.5" maxlength="80" placeholder="Nome de quem assinou">
-    <button data-entregar="${n.id}" class="press mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white" ${enviando ? 'disabled' : ''}><i data-lucide="camera" class="h-5 w-5"></i>2. Foto do canhoto e entregar</button>` : `
-    <button data-conferir="${n.id}" class="press mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 font-bold text-white"><i data-lucide="scan-barcode" class="h-5 w-5"></i>1. Bipar a nota para entregar</button>`) : ''}
-  </li>`;
-}
-function telaEntregas() {
-  return `
-  <section class="p-4">
-    <button id="abrirLeitor" class="press flex min-h-[64px] w-full items-center justify-center gap-3 rounded-2xl bg-amber-500 text-lg font-extrabold text-white">
-      <i data-lucide="scan-barcode" class="h-6 w-6"></i>Bipar notas que peguei
-    </button>
-    <h2 class="mt-6 font-bold">Em rota <span class="text-slate-500">(${emRota.length})</span></h2>
-    ${emRota.length ? `<ul class="mt-2 space-y-3">${emRota.map(n => cardNota(n, true)).join('')}</ul>` : '<p class="mt-2 text-sm text-slate-500">Nenhuma nota com você agora. Toque em "Bipar notas" quando pegar a carga.</p>'}
-    <h2 class="mt-6 font-bold">Entregues hoje <span class="text-slate-500">(${entreguesHoje.length})</span></h2>
-    ${entreguesHoje.length ? `<ul class="mt-2 space-y-3">${entreguesHoje.map(n => cardNota(n, false)).join('')}</ul>` : '<p class="mt-2 text-sm text-slate-500">Ainda nenhuma entrega hoje.</p>'}
-  </section>`;
-}
-
-function rota(silencioso) {
-  if (!perfil) return;
-  const ae = document.activeElement;
-  if (silencioso && ae && /INPUT|TEXTAREA/.test(ae.tagName) && ae.closest('#tela')) return;   // não apaga o que está sendo digitado
-  const guardado = {}; document.querySelectorAll('#tela input').forEach(i => { if (i.value) guardado[i.id] = i.value; });
-  const r = location.hash.slice(1) || 'ponto';
-  $('tela').innerHTML = `<div class="${silencioso ? '' : 'screen'}">${r === 'entregas' ? telaEntregas() : telaPonto()}</div>`;
-  Object.entries(guardado).forEach(([k, v]) => { if ($(k)) $(k).value = v; });
-  mostrarGps();
-  document.querySelectorAll('.tabbtn').forEach(t => t.dataset.tab === (r === 'entregas' ? 'entregas' : 'ponto') ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'));
-  icons();
-}
-window.addEventListener('hashchange', () => { rota(); window.scrollTo(0, 0); });
-
-/* ---------- Ações ---------- */
-document.addEventListener('click', async ev => {
-  const t = ev.target;
-  const bp = t.closest('#baterPonto');
-  if (bp && !enviando) {
-    const tipo = bp.dataset.tipo, obs = ($('onde')?.value || '').trim().slice(0, 80);
-    const pos = localizar();                 // já começa a pegar o GPS enquanto a câmera abre
-    const end = pos.then(endereco);
-    const foto = await tirarFoto('selfie', 640, async () => { const g = await pos, e = await end; return [`${tipo === 'entrada' ? 'ENTRADA' : 'SAÍDA'} · ${perfil.nome || ''}`, dataHora(), ...linhasLocal(g, e)]; });
-    if (!foto) return;
-    enviando = true; rota(true);
-    try {
-      const g = await pos, e = await end;
-      const dados = { uid: eu.uid, nome: perfil.nome || '', tipo, foto, dia: hoje(), createdAt: serverTimestamp() };
-      if (obs) dados.obs = obs;
-      if (e) dados.endereco = e;
-      if (g) Object.assign(dados, g);
-      await setDoc(doc(collection(db, 'ponto')), dados);
-      bip(); toast(`${tipo === 'entrada' ? 'Entrada' : 'Saída'} registrada${g ? '' : ' (sem localização — ative o GPS)'}.`);
-      if ($('onde')) $('onde').value = '';
-    } catch (e) { toast('Não foi possível registrar: ' + (e.code === 'permission-denied' ? 'confira se a data e a hora do celular estão certas (automáticas) ou fale com o escritório.' : 'tente de novo.')); }
-    enviando = false; rota(true);
-    return;
-  }
-  const cf = t.closest('[data-conferir]');
-  if (cf) { const n = emRota.find(x => x.id === cf.dataset.conferir); if (n) abrirLeitor(n); return; }
-  const en = t.closest('[data-entregar]');
-  if (en && !enviando) {
-    const id = en.dataset.entregar, rec = ($('rec-' + id)?.value || '').trim().slice(0, 80);
-    const conf = conferidas[id], nota = emRota.find(x => x.id === id);
-    if (!conf) { toast('Primeiro bipe a nota para conferir.'); return; }
-    if (!rec) { toast('Escreva o nome de quem recebeu.'); $('rec-' + id)?.focus(); return; }
-    const pos = localizar();
-    const end = pos.then(endereco);
-    const foto = await tirarFoto('traseira', 1280, async () => { const g = await pos, e = await end; return [`ENTREGA NF ${nota?.numero || ''} · recebido por ${rec}`, `${dataHora()} · ${perfil.nome || ''}`, ...linhasLocal(g, e)]; });
-    if (!foto) return;
-    enviando = true; rota(true);
-    try {
-      const g = await pos, e = await end;
-      const dados = { status: 'entregue', foto, recebedor: rec, diaEntrega: hoje(), entregueEm: serverTimestamp(), conferencia: conf.conferencia };
-      if (conf.fotoNota) dados.fotoNota = conf.fotoNota;
-      if (e) dados.endereco = e;
-      if (g) Object.assign(dados, g);
-      await updateDoc(doc(db, 'entregas', id), dados);
-      delete conferidas[id];
-      bip(); toast('Entrega registrada com o canhoto.');
-    } catch (e) { toast('Não foi possível salvar a entrega. Tente de novo.'); }
-    enviando = false; rota(true);
-    return;
-  }
-  if (t.closest('#gpsStatus')) {
-    if (estadoGps === 'negado') alert('Para liberar a localização no iPhone:\n\n1. Ajustes → Privacidade e Segurança → Serviços de Localização: LIGADO.\n2. Na mesma tela, desça até "Sites do Safari" (ou "MD Equipe") e escolha "Durante o Uso" e "Localização Exata".\n3. Feche o app MD Equipe e abra de novo.\n\nNo Android: toque no cadeado/ícone do app → Permissões → Localização → Permitir.');
-    else ligarGps();
-    return;
-  }
-  if (t.closest('#abrirLeitor')) abrirLeitor();
-});
-
-/* ---------- Leitor de notas ---------- */
-let leitor = null;
-async function somarNota(txt) {
-  const n = lerChave(txt);
-  const msg = $('leitorMsg');
-  if (!n) { msg.textContent = 'Código não é de nota fiscal (ou está incompleto).'; return false; }
-  if (lidas.includes(n.chave) || emRota.some(x => x.chave === n.chave)) { msg.textContent = `NF ${n.numero} já está na sua lista.`; return false; }
-  lidas.push(n.chave); bip();
-  msg.textContent = `NF ${n.numero} adicionada ✓`;
-  $('leitorConta').textContent = `${lidas.length} ${lidas.length === 1 ? 'nota lida' : 'notas lidas'} agora`;
-  try {
-    // Id = chave da nota: a mesma nota não entra duas vezes
-    await setDoc(doc(db, 'entregas', n.chave), { uid: eu.uid, nome: perfil.nome || '', chave: n.chave, cnpj: n.cnpj, numero: n.numero, serie: n.serie, status: 'rota', dia: hoje(), coletadaEm: serverTimestamp() });
-  } catch (e) {
-    lidas.splice(lidas.indexOf(n.chave), 1);
-    msg.textContent = e.code === 'permission-denied' ? `NF ${n.numero} já foi registrada por outra pessoa.` : 'Não foi possível salvar. Tente de novo.';
-    return false;
-  }
-  return true;
-}
-// Na entrega: só aceita a MESMA nota e guarda a imagem da câmera no momento da leitura como prova
-function quadroDaCamera() {
-  try {
-    const v = document.querySelector('#leitor video'); if (!v || !v.videoWidth) return null;
-    const e = Math.min(1, 720 / v.videoWidth), cv = document.createElement('canvas');
-    cv.width = Math.round(v.videoWidth * e); cv.height = Math.round(v.videoHeight * e);
-    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-    carimbar(cv, [`NOTA CONFERIDA NF ${modoEntrega?.numero || ''}`, dataHora()]);
-    return cv.toDataURL('image/jpeg', .6);
-  } catch (e) { return null; }
-}
-async function conferirNota(txt, manual) {
-  const n = lerChave(txt), msg = $('leitorMsg'), alvo = modoEntrega;
-  if (!alvo) return false;
-  if (!n) { msg.textContent = 'Código não é de nota fiscal.'; return false; }
-  if (n.chave !== alvo.chave) { msg.textContent = `Essa é a NF ${n.numero}, não a NF ${alvo.numero}.`; navigator.vibrate && navigator.vibrate([80, 60, 80]); return false; }
-  const fotoNota = manual ? null : quadroDaCamera();
-  conferidas[alvo.id] = { conferencia: manual || !fotoNota ? 'digitada' : 'camera', fotoNota };
-  bip(); await fecharLeitor(true);
-  toast(`NF ${alvo.numero} conferida ✓ Agora a foto do canhoto.`);
-  return true;
-}
-async function abrirLeitor(nota) {
-  modoEntrega = nota || null;
-  $('leitorTitulo').textContent = nota ? `Conferir NF ${nota.numero}` : 'Bipar notas fiscais';
-  $('leitorAjuda').textContent = nota ? 'Na entrega, bipe o código de barras desta nota. Só a mesma nota é aceita.' : 'Aponte a câmera para o código de barras da nota (DANFE). Cada nota lida apita e entra na lista.';
-  $('fecharLeitor').textContent = nota ? 'Cancelar' : 'Concluir';
-  lidas.length = 0; $('leitorMsg').textContent = ''; $('leitorConta').textContent = '';
-  $('vLeitor').classList.remove('hidden'); $('vLeitor').classList.add('flex');
-  try {
-    if (!window.Html5Qrcode) await new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'vendor/html5-qrcode-2.3.8.min.js'; s.onload = ok; s.onerror = erro; document.head.appendChild(s); });
-    const F = window.Html5QrcodeSupportedFormats;
-    leitor = new Html5Qrcode('leitor', { formatsToSupport: [F.CODE_128, F.QR_CODE, F.ITF, F.CODE_39], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
-    let ultimo = '', quando = 0;
-    await leitor.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * .9), height: Math.floor(Math.min(h, w) * .45) }) }, txt => {
-      if (txt === ultimo && Date.now() - quando < 2500) return; ultimo = txt; quando = Date.now();
-      modoEntrega ? conferirNota(txt) : somarNota(txt);
-    });
-  } catch (e) {
-    $('leitorMsg').textContent = 'Não deu para abrir a câmera. Permita o uso da câmera ou digite a chave abaixo.';
-  }
-}
-async function fecharLeitor(conferiu) {
-  try { if (leitor) { await leitor.stop(); leitor.clear(); } } catch (e) {}
-  leitor = null;
-  $('vLeitor').classList.add('hidden'); $('vLeitor').classList.remove('flex');
-  if (modoEntrega) { modoEntrega = null; rota(true); return; }
-  if (lidas.length) toast(`${lidas.length} ${lidas.length === 1 ? 'nota adicionada' : 'notas adicionadas'} à sua rota.`);
-  location.hash = 'entregas';
-}
-$('fecharLeitor').addEventListener('click', () => fecharLeitor());
-$('formChave').addEventListener('submit', async ev => { ev.preventDefault(); const v = $('chaveManual').value; if (await (modoEntrega ? conferirNota(v, true) : somarNota(v))) $('chaveManual').value = ''; });
-</script>
+<script type="module" src="pages/equipe.js"></script>
 <script src="atualizar.js"></script>
 </body>
 </html>

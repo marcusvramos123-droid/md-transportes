@@ -2,6 +2,3 @@
 # (ficam no navegador de todo visitante); a proteção está nas regras e no App Check.
 [extend]
 useDefault = true
-[allowlist]
-description = "Chaves públicas do app web"
-regexes = ['''AIzaSyDs5ZkuIBsn78Ttjg5-7Pk4jNyPmWjtORo''', '''6LdR_kAuAAAAAHrurC27Mjpm9KQwqkPDVIB8YJRG''']

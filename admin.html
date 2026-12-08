@@ -1,34 +1,19 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 ws://127.0.0.1:8080; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; frame-src 'self' blob:">
+<meta name="robots" content="noindex, nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Painel | MD Transportes</title>
 <link rel="icon" type="image/svg+xml" href="icons/logo-compass.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="vendor/tailwind-3.4.17.js"></script>
-<script>
-  tailwind.config = { theme: { extend: {
-    colors: { navy: { 950: '#0f1722', 900: '#16202c', 800: '#243142', 700: '#334155' }, amber: { 400: '#4fa8e0', 500: '#1f74c0', 600: '#195f9e' }, mist: '#f3f6f9', sky: { 50: '#f2f8fd', 100: '#e6f1fa', 200: '#cfe4f4' }, md: { red: '#e41e2c', sky: '#55b0e3' } },
-    fontFamily: { sans: ['Montserrat', 'system-ui', 'sans-serif'], display: ['Cinzel', 'Georgia', 'serif'] } } } }
-</script>
-<style>
-  .field { width: 100%; font-size: 16px; padding: .7rem .9rem; border-radius: .7rem; border: 1.5px solid #d6dce8; background: #fff; color: #0c1016; }
-  .field:focus { outline: none; border-color: #1f74c0; box-shadow: 0 0 0 4px rgba(31,116,192,.2); }
-  :focus-visible { outline: 3px solid #1f74c0; outline-offset: 2px; }
-  .tab[aria-selected="true"] { background: #fff; color: #0c1016; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-  .badge-nova { background: #fff4e0; color: #b45f00; }
-  .badge-orcamento { background: #fff4e0; color: #9a5b00; }
-  .badge-agendado { background: #ede9fe; color: #5b3fb8; }
-  .badge-andamento { background: #e6eeff; color: #151b24; }
-  .badge-concluida { background: #e3f7ea; color: #15703a; }
-  .badge-cancelada { background: #f1f2f4; color: #5b6170; }
-</style>
+<link rel="stylesheet" href="styles/tailwind.css">
+<link rel="stylesheet" href="styles/admin.css">
+<link rel="stylesheet" href="styles/design.css">
 </head>
 <body class="min-h-screen bg-mist font-sans text-navy-900 antialiased">
+<a class="md-skip md-button" href="#conteudo">Ir para o conteúdo</a>
 
 <!-- Barra superior -->
 <header class="border-b border-slate-200 bg-white text-navy-900">
@@ -43,7 +28,7 @@
   </div>
 </header>
 
-<main class="mx-auto max-w-6xl px-4 py-8">
+<main class="mx-auto max-w-6xl px-4 py-8" id="conteudo" tabindex="-1">
 
   <!-- Aviso: Firebase não configurado -->
   <section id="viewSetup" class="hidden mx-auto max-w-lg rounded-2xl bg-white p-6 ring-1 ring-slate-200">
@@ -61,7 +46,7 @@
       <label for="senha" class="mt-4 mb-1.5 block text-sm font-semibold">Senha</label>
       <input id="senha" type="password" class="field" autocomplete="current-password" required>
       <p id="loginMsg" class="mt-3 hidden rounded-lg px-3 py-2 text-sm" role="alert"></p>
-      <button class="mt-5 min-h-[48px] w-full rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600">Entrar</button>
+      <button class="md-button mt-2 w-full">Entrar</button>
       <button type="button" id="btnReset" class="mt-3 min-h-[40px] w-full text-sm font-semibold text-slate-500 hover:text-navy-900">Esqueci minha senha</button>
     </form>
   </section>
@@ -70,21 +55,22 @@
   <section id="viewApp" class="hidden">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <h1 class="font-display text-3xl font-bold">Painel</h1>
-      <div class="flex rounded-xl bg-slate-200/70 p-1 text-sm font-semibold text-slate-600" role="tablist">
-        <button class="tab min-h-[40px] rounded-lg px-4" role="tab" aria-selected="true" data-tab="cotacoes">Cotações</button>
-        <button class="tab min-h-[40px] rounded-lg px-4" role="tab" aria-selected="false" data-tab="config">Informações do site</button>
+      <div class="flex rounded-xl bg-slate-200/70 p-1 text-sm font-semibold text-slate-600" role="tablist" aria-label="Seções do painel">
+        <button id="aba-cotacoes" class="tab min-h-[44px] rounded-lg px-4" role="tab" aria-controls="tab-cotacoes" aria-selected="true" data-tab="cotacoes">Cotações</button>
+        <button id="aba-config" class="tab min-h-[44px] rounded-lg px-4" role="tab" aria-controls="tab-config" aria-selected="false" tabindex="-1" data-tab="config">Informações do site</button>
       </div>
     </div>
 
     <p id="permErro" class="mt-6 hidden rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></p>
 
     <!-- Aba: Cotações -->
-    <div id="tab-cotacoes" class="mt-6">
+    <div id="tab-cotacoes" class="mt-6" role="tabpanel" aria-labelledby="aba-cotacoes">
+      <div id="ordensAdmin" class="md-toolbar mb-4"></div>
       <div id="stats" class="grid grid-cols-2 gap-3 md:grid-cols-4"></div>
 
-      <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-        <input id="busca" type="search" class="field sm:flex-1" placeholder="Buscar por nome, serviço, bairro…" aria-label="Buscar cotações">
-        <select id="filtro" class="field sm:w-52" aria-label="Filtrar por status">
+      <div class="admin-filtros mt-6">
+        <input id="busca" type="search" class="field" placeholder="Buscar por nome, serviço, bairro…" aria-label="Buscar cotações">
+        <select id="filtro" class="field" aria-label="Filtrar por status">
           <option value="">Todos os status</option>
           <option value="nova">Novas</option>
           <option value="orcamento">Orçamento enviado</option>
@@ -93,21 +79,22 @@
           <option value="concluida">Concluídas</option>
           <option value="cancelada">Canceladas</option>
         </select>
-        <button id="btnCsv" class="min-h-[46px] whitespace-nowrap rounded-xl bg-white px-4 font-semibold text-navy-900 ring-1 ring-slate-300 hover:bg-sky-50">Baixar planilha (CSV)</button>
+        <button id="btnCsv" class="md-button md-button--secondary">Baixar planilha (CSV)</button>
       </div>
 
       <div id="lista" class="mt-5 grid gap-4"></div>
     </div>
 
     <!-- Aba: Informações do site -->
-    <form id="tab-config" class="mt-6 hidden rounded-2xl bg-white p-6 ring-1 ring-slate-200 sm:p-8">
+    <section id="tab-config" class="mt-6 hidden" role="tabpanel" aria-labelledby="aba-config">
+    <form id="configForm" class="rounded-2xl bg-white p-6 ring-1 ring-slate-200 sm:p-8">
       <h2 class="text-xl font-extrabold">Informações exibidas no site</h2>
       <p class="mt-1 text-sm text-slate-500">O que você salvar aqui aparece no site e no aplicativo na hora, sem precisar mexer no código.</p>
 
       <div class="mt-6 grid gap-5 sm:grid-cols-2">
-        <div><label class="mb-1.5 block text-sm font-semibold" for="c_whatsapp">Número do WhatsApp (só números, com 55)</label><input id="c_whatsapp" class="field" inputmode="numeric" placeholder="5592995230399"></div>
-        <div><label class="mb-1.5 block text-sm font-semibold" for="c_telefone">Telefone como aparece no site</label><input id="c_telefone" class="field" placeholder="(92) 99523-0399"></div>
-        <div class="sm:col-span-2"><label class="mb-1.5 block text-sm font-semibold" for="c_email">E-mail de contato (aparece no app)</label><input id="c_email" type="email" class="field" placeholder="contato@mdtransportes.com.br"></div>
+        <div><label class="mb-1.5 block text-sm font-semibold" for="c_whatsapp">Número do WhatsApp (só números, com 55)</label><input id="c_whatsapp" class="field" inputmode="numeric" placeholder="5500000000000"></div>
+        <div><label class="mb-1.5 block text-sm font-semibold" for="c_telefone">Telefone como aparece no site</label><input id="c_telefone" class="field" placeholder="(00) 00000-0000"></div>
+        <div class="sm:col-span-2"><label class="mb-1.5 block text-sm font-semibold" for="c_email">E-mail de contato (aparece no app)</label><input id="c_email" type="email" class="field" placeholder="contato@example.test"></div>
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_endereco">Endereço</label><input id="c_endereco" class="field"></div>
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_cidade">Cidade / CEP</label><input id="c_cidade" class="field"></div>
         <div><label class="mb-1.5 block text-sm font-semibold" for="c_horario1">Horário (linha principal)</label><input id="c_horario1" class="field"></div>
@@ -124,248 +111,10 @@
         <span id="cfgMsg" class="text-sm font-semibold" role="status"></span>
       </div>
     </form>
+    </section>
   </section>
 </main>
 
-<script type="module">
-import { firebaseConfig, protegerApp } from './firebase-config.js';
-
-const $ = id => document.getElementById(id);
-const show = id => ['viewSetup', 'viewLogin', 'viewApp'].forEach(v => $(v).classList.toggle('hidden', v !== id));
-// Tudo que vem do banco é texto digitado por visitantes: sempre escapar
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-const STATUS = { nova: 'Novo', orcamento: 'Orçamento enviado', agendado: 'Agendado', andamento: 'Em execução', concluida: 'Entregue', cancelada: 'Cancelado' };
-const DEFAULTS = {
-  whatsapp: '5592995230399', telefone: '(92) 99523-0399', email: '',
-  endereco: 'Avenida do Futuro, 1061 - Tarumã', cidade: 'Manaus/AM · CEP 69041-005',
-  horario1: 'Seg a Sex: 08h às 18h', horario2: 'Sábados com hora marcada · Domingo fechado',
-  servicos: [
-    { t: 'Coletas e Entregas', d: 'Transporte ágil e pontual de mercadorias e encomendas em Manaus e região.' },
-    { t: 'Armazenamento', d: 'Espaço estruturado e seguro para guarda e organização temporária ou contínua de cargas.' },
-    { t: 'Carga e Descarga', d: 'Operação eficiente com equipe preparada para movimentação cuidadosa de mercadorias.' },
-    { t: 'Serviços de Mão de Obra', d: 'Apoio operacional qualificado para demandas logísticas, galpões e eventos.' },
-    { t: 'Transporte e Viagens', d: 'Fretes dedicados e viagens sob demanda com conforto, planejamento e segurança.' }
-  ]
-};
-
-if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLE')) {
-  show('viewSetup');
-} else {
-  const V = '10.12.2';
-  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-  const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } =
-    await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp, limit } =
-    await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
-
-  const app = initializeApp(firebaseConfig); await protegerApp(app);
-  const auth = getAuth(app);
-  const db = getFirestore(app);
-
-  let cotacoes = [];
-  let pararLista = null;
-  let confirmarExclusao = null;
-
-  /* ---------------- Login ---------------- */
-  const loginMsg = (txt, ok) => {
-    const el = $('loginMsg');
-    el.textContent = txt;
-    el.className = 'mt-3 rounded-lg px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700');
-  };
-  $('loginForm').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    try { await signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value); }
-    catch (e) { loginMsg('E-mail ou senha incorretos.'); }
-  });
-  $('btnReset').addEventListener('click', async () => {
-    const email = $('email').value.trim();
-    if (!email) return loginMsg('Digite seu e-mail acima e clique de novo.');
-    try { await sendPasswordResetEmail(auth, email); loginMsg('Enviamos um link para redefinir a senha no seu e-mail.', true); }
-    catch (e) { loginMsg('Não foi possível enviar. Confira o e-mail.'); }
-  });
-  $('btnSair').addEventListener('click', () => signOut(auth));
-
-  onAuthStateChanged(auth, user => {
-    $('userBox').classList.toggle('hidden', !user);
-    $('userBox').classList.toggle('flex', !!user);
-    if (pararLista) { pararLista(); pararLista = null; }
-    if (!user) { show('viewLogin'); return; }
-    $('userEmail').textContent = user.email;
-    show('viewApp');
-    ouvirCotacoes();
-    carregarConfig();
-  });
-
-  /* ---------------- Abas ---------------- */
-  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
-    $('tab-cotacoes').classList.toggle('hidden', t.dataset.tab !== 'cotacoes');
-    $('tab-config').classList.toggle('hidden', t.dataset.tab !== 'config');
-  }));
-
-  /* ---------------- Cotações (tempo real) ---------------- */
-  function ouvirCotacoes() {
-    const q = query(collection(db, 'cotacoes'), orderBy('createdAt', 'desc'), limit(500));
-    pararLista = onSnapshot(q, snap => {
-      $('permErro').classList.add('hidden');
-      cotacoes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      render();
-    }, err => {
-      $('permErro').textContent = err.code === 'permission-denied'
-        ? 'Este e-mail não tem permissão para ver as cotações. Confira se ele está escrito igual no arquivo firestore.rules (função isAdmin) e publique as regras de novo.'
-        : 'Erro ao carregar as cotações: ' + err.message;
-      $('permErro').classList.remove('hidden');
-    });
-  }
-
-  const dataBR = ts => ts?.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'agora';
-  const soNumeros = s => String(s || '').replace(/\D/g, '');
-  const linkWhats = c => {
-    let n = soNumeros(c.contato);
-    if (n.length < 10) return '';
-    if (!n.startsWith('55')) n = '55' + n;
-    const msg = `Olá, ${c.nome}! Aqui é da MD Transportes, sobre a sua cotação de ${c.servico}.`;
-    return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
-  };
-
-  function filtradas() {
-    const termo = $('busca').value.trim().toLowerCase();
-    const st = $('filtro').value;
-    return cotacoes.filter(c => (!st || c.status === st) &&
-      (!termo || [c.nome, c.servico, c.origem, c.destino, c.descricao, c.contato, c.email].join(' ').toLowerCase().includes(termo)));
-  }
-
-  function render() {
-    const conta = s => cotacoes.filter(c => c.status === s).length;
-    $('stats').innerHTML = [
-      ['Novas', conta('nova'), 'text-amber-600'],
-      ['Orçamento / agendados', conta('orcamento') + conta('agendado'), 'text-navy-800'],
-      ['Concluídas', conta('concluida'), 'text-emerald-700'],
-      ['Total', cotacoes.length, 'text-navy-900']
-    ].map(([l, n, cor]) => `<div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200"><p class="text-sm text-slate-500">${l}</p><p class="mt-1 text-3xl font-extrabold ${cor}">${n}</p></div>`).join('');
-
-    const lista = filtradas();
-    if (!cotacoes.length) {
-      $('lista').innerHTML = `<div class="rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center text-slate-500">Nenhuma cotação ainda. Quando alguém pedir orçamento pelo site ou pelo app, ela aparece aqui na hora.</div>`;
-      return;
-    }
-    if (!lista.length) {
-      $('lista').innerHTML = `<div class="rounded-2xl bg-white p-8 text-center text-slate-500 ring-1 ring-slate-200">Nenhuma cotação encontrada com esse filtro.</div>`;
-      return;
-    }
-    $('lista').innerHTML = lista.map(c => {
-      const wa = linkWhats(c);
-      const rota = [c.origem, c.destino].filter(Boolean).map(esc).join(' → ');
-      return `
-      <article class="rounded-2xl bg-white p-5 ring-1 ring-slate-200 sm:p-6" data-id="${esc(c.id)}">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 class="text-lg font-bold">${esc(c.nome)}</h3>
-            <p class="text-sm text-slate-500">${dataBR(c.createdAt)} · <span class="font-semibold text-navy-900">${esc(c.servico)}</span> · <b>${esc(c.protocolo || ('MD-' + String(c.id).slice(-6).toUpperCase()))}</b> · <span class="rounded bg-mist px-1.5 py-0.5 text-xs font-semibold">${c.fonte === 'app' ? 'App' : 'Site'}</span></p>
-          </div>
-          <span class="badge-${esc(c.status)} rounded-full px-3 py-1 text-xs font-bold">${STATUS[c.status] || esc(c.status)}</span>
-        </div>
-        ${rota ? `<p class="mt-3 text-sm"><span class="text-slate-500">Rota:</span> <strong>${rota}</strong></p>` : ''}
-        ${c.detalhes && Object.keys(c.detalhes).length ? `
-        <dl class="mt-3 grid gap-x-6 gap-y-1.5 rounded-xl bg-mist p-3 text-sm sm:grid-cols-2">
-          ${Object.entries(c.detalhes).map(([k, v]) => `<div class="flex justify-between gap-3"><dt class="text-slate-500">${esc(k)}</dt><dd class="text-right font-semibold">${esc(v)}</dd></div>`).join('')}
-        </dl>
-        ${c.descricao && c.descricao.includes('\n\n') ? `<p class="mt-2 whitespace-pre-line text-slate-700"><span class="text-slate-500">Observações:</span> ${esc(c.descricao.split('\n\n')[0])}</p>` : ''}`
-        : `<p class="mt-2 whitespace-pre-line text-slate-700">${esc(c.descricao)}</p>`}
-        ${c.contato ? `<p class="mt-2 text-sm"><span class="text-slate-500">Contato:</span> <strong class="whitespace-nowrap">${esc(c.contato)}</strong></p>` : `<p class="mt-2 text-sm text-slate-400">Sem número informado — o cliente deve ter chamado pelo WhatsApp.</p>`}
-        ${c.email ? `<p class="mt-1 text-sm"><span class="text-slate-500">E-mail:</span> <a class="font-semibold text-navy-800 underline" href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>` : ''}
-
-        <label class="mt-4 block text-xs font-semibold text-slate-500" for="n_${esc(c.id)}">Anotações internas</label>
-        <textarea id="n_${esc(c.id)}" rows="2" maxlength="2000" class="field mt-1 text-sm notas" placeholder="Ex.: valor passado, data combinada…">${esc(c.notas || '')}</textarea>
-
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <select class="field status w-auto text-sm" aria-label="Status da cotação">
-            ${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${v === c.status ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-          <button class="salvarNota min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-semibold hover:bg-mist">Salvar anotação</button>
-          ${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center rounded-xl bg-[#25D366] px-4 text-sm font-bold text-white">Responder no WhatsApp</a>` : ''}
-          <button class="excluir ml-auto min-h-[44px] rounded-xl px-3 text-sm font-semibold ${confirmarExclusao === c.id ? 'bg-red-600 text-white' : 'text-red-600 hover:bg-red-50'}">
-            ${confirmarExclusao === c.id ? 'Confirmar exclusão' : 'Excluir'}
-          </button>
-        </div>
-      </article>`;
-    }).join('');
-  }
-
-  $('busca').addEventListener('input', render);
-  $('filtro').addEventListener('change', render);
-
-  // Ações nos cards (delegação)
-  $('lista').addEventListener('change', async ev => {
-    if (!ev.target.classList.contains('status')) return;
-    const id = ev.target.closest('article').dataset.id;
-    try { await updateDoc(doc(db, 'cotacoes', id), { status: ev.target.value, etapaEm: serverTimestamp() }); }
-    catch (e) { alertaErro(e); }
-  });
-  $('lista').addEventListener('click', async ev => {
-    const art = ev.target.closest('article'); if (!art) return;
-    const id = art.dataset.id;
-    if (ev.target.closest('.salvarNota')) {
-      const btn = ev.target.closest('.salvarNota');
-      try {
-        await updateDoc(doc(db, 'cotacoes', id), { notas: art.querySelector('.notas').value });
-        btn.textContent = 'Salvo ✓';
-      } catch (e) { alertaErro(e); }
-    }
-    if (ev.target.closest('.excluir')) {
-      if (confirmarExclusao !== id) { confirmarExclusao = id; render(); setTimeout(() => { if (confirmarExclusao === id) { confirmarExclusao = null; render(); } }, 5000); return; }
-      confirmarExclusao = null;
-      try { await deleteDoc(doc(db, 'cotacoes', id)); } catch (e) { alertaErro(e); }
-    }
-  });
-  function alertaErro(e) {
-    $('permErro').textContent = 'Não foi possível salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message);
-    $('permErro').classList.remove('hidden');
-  }
-
-  // Planilha CSV (abre no Excel / Google Planilhas)
-  $('btnCsv').addEventListener('click', () => {
-    const cols = [['Data', c => dataBR(c.createdAt)], ['Nome/Empresa', c => c.nome], ['Contato', c => c.contato], ['E-mail', c => c.email], ['Origem do pedido', c => c.fonte === 'app' ? 'App' : 'Site'], ['Serviço', c => c.servico],
-      ['Origem', c => c.origem], ['Destino', c => c.destino], ['Descrição', c => c.descricao], ['Detalhes', c => Object.entries(c.detalhes || {}).map(([k, v]) => k + ': ' + v).join(' | ')], ['Status', c => STATUS[c.status] || c.status], ['Valor', c => c.valor ? String(c.valor).replace('.', ',') : ''], ['Agendado', c => c.agendadoPara || ''], ['Equipe', c => c.equipe || ''], ['Anotações', c => c.notas]];
-    const cel = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-    const csv = '﻿' + [cols.map(c => cel(c[0])).join(';'), ...filtradas().map(r => cols.map(c => cel(c[1](r))).join(';'))].join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `cotacoes-md-transportes-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
-
-  /* ---------------- Informações do site ---------------- */
-  const CAMPOS = ['whatsapp', 'telefone', 'email', 'endereco', 'cidade', 'horario1', 'horario2', 'googlePlay', 'appStore'];
-  async function carregarConfig() {
-    let cfg = DEFAULTS;
-    try { const s = await getDoc(doc(db, 'config', 'site')); if (s.exists()) cfg = { ...DEFAULTS, ...s.data() }; } catch (e) {}
-    CAMPOS.forEach(k => { $('c_' + k).value = cfg[k] || ''; });
-    const svcs = Array.isArray(cfg.servicos) && cfg.servicos.length === 5 ? cfg.servicos : DEFAULTS.servicos;
-    $('svcFields').innerHTML = svcs.map((s, i) => `
-      <div class="grid gap-2 rounded-xl bg-mist p-4 sm:grid-cols-[1fr_2fr]">
-        <input class="field svcT" value="${esc(s.t)}" aria-label="Título do serviço ${i + 1}">
-        <textarea class="field svcD" rows="2" aria-label="Descrição do serviço ${i + 1}">${esc(s.d)}</textarea>
-      </div>`).join('');
-  }
-  $('tab-config').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    const dados = {};
-    CAMPOS.forEach(k => { dados[k] = $('c_' + k).value.trim(); });
-    dados.whatsapp = dados.whatsapp.replace(/\D/g, '');
-    const ts = [...document.querySelectorAll('.svcT')], ds = [...document.querySelectorAll('.svcD')];
-    dados.servicos = ts.map((t, i) => ({ t: t.value.trim(), d: ds[i].value.trim() }));
-    const msg = $('cfgMsg');
-    try {
-      await setDoc(doc(db, 'config', 'site'), dados);
-      msg.textContent = 'Salvo! O site já mostra as novas informações.'; msg.className = 'text-sm font-semibold text-emerald-700';
-    } catch (e) {
-      msg.textContent = 'Erro ao salvar: ' + (e.code === 'permission-denied' ? 'sem permissão.' : e.message); msg.className = 'text-sm font-semibold text-red-700';
-    }
-  });
-}
-</script>
+<script type="module" src="pages/admin.js"></script>
 </body>
 </html>

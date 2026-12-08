@@ -1,0 +1,10 @@
+  html, body { overscroll-behavior-y: none; }
+  body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  .tabbtn[aria-current="page"] { color: #195f9e; }
+  .tabbtn[aria-current="page"] .tabdot { opacity: 1; }
+  .press { transition: transform .12s ease; } .press:active { transform: scale(.97); }
+  .screen { animation: entra .25s ease both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #toast { transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+  #toast.off { transform: translate(-50%, -140%); opacity: 0; pointer-events: none; }
+  #leitor video { border-radius: 1rem; }

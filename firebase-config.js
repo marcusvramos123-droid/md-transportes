@@ -1,37 +1,73 @@
-// =====================================================================
-//  CONFIGURAÇÃO DO FIREBASE — MD Transportes (projeto md-transportes-d36e1)
-//  Esses dados NÃO são senha: podem ficar públicos no site.
-//  Quem protege o banco são as regras do arquivo firestore.rules.
-// =====================================================================
-export const firebaseConfig = {
-  apiKey: "AIzaSyDs5ZkuIBsn78Ttjg5-7Pk4jNyPmWjtORo",
-  authDomain: "md-transportes-d36e1.firebaseapp.com",
-  projectId: "md-transportes-d36e1",
-  storageBucket: "md-transportes-d36e1.firebasestorage.app",
-  messagingSenderId: "888788545624",
-  appId: "1:888788545624:web:823219691e24e0b08a1a2d",
-  measurementId: "G-181HMLJS5E"
-};
+export const firebaseConfig = Object.freeze({ apiKey: 'demo-api-key', projectId: 'demo-md-transportes' });
+export const FIREBASE_SDK_VERSION = '10.12.2';
 
-// E-mails de quem é dono/administrador (entram no MD Gestão). Os mesmos estão no firestore.rules.
-export const ADMINS = ['marcusvramos321@gmail.com'];
-
-// App Check (Google reCAPTCHA): só o app verdadeiro consegue falar com o banco de dados.
-export const RECAPTCHA_SITE_KEY = '6LdR_kAuAAAAAHrurC27Mjpm9KQwqkPDVIB8YJRG';
-let appCheck = null, getTokenAC = null;
-export async function protegerApp(app) {
-  try {
-    const { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js');
-    appCheck = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
-    getTokenAC = getToken;
-  } catch (e) { console.warn('App Check não iniciou:', e); }
+const auths = new WeakSet();
+const bancos = new WeakSet();
+export async function importarFirebase(modulo) {
+  if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') {
+    throw new Error('Execute o pacote pelo servidor local de desenvolvimento');
+  }
+  if (!['app', 'auth', 'firestore'].includes(modulo)) throw new Error('Módulo indisponível em desenvolvimento');
+  const sdk = await import(`/__sdk/firebase-${modulo}.js`);
+  if (modulo === 'app') return {
+    ...sdk,
+    initializeApp(config, nome) {
+      if (config !== firebaseConfig) throw new Error('Configuração fora do projeto demo');
+      return sdk.initializeApp(config, nome);
+    }
+  };
+  if (modulo === 'auth') return {
+    ...sdk,
+    getAuth(app) {
+      const auth = sdk.getAuth(app);
+      if (!auths.has(auth)) {
+        sdk.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        auths.add(auth);
+      }
+      return auth;
+    }
+  };
+  return {
+    ...sdk,
+    getFirestore(app) {
+      const banco = sdk.getFirestore(app);
+      if (!bancos.has(banco)) {
+        sdk.connectFirestoreEmulator(banco, '127.0.0.1', 8080);
+        bancos.add(banco);
+      }
+      return banco;
+    }
+  };
 }
 
-// Alerta grátis no celular do dono (Web Push pelas funções da Netlify), mesmo com o app fechado.
-export async function avisarDono(id, servico) {
+export async function protegerApp() {}
+export async function tokenAppCheck() { return 'atestado-local-sintetico'; }
+
+export async function provaDoAlerta() {
+  if (!globalThis.crypto?.subtle) return null;
+  const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+  const prova = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prova));
+  return { prova, alertaHash: hex(new Uint8Array(hash)) };
+}
+
+export async function avisarDono(id, prova) {
+  if (!prova) return;
   try {
-    if (!appCheck) return;
-    const { token } = await getTokenAC(appCheck);
-    await fetch('/api/alerta-novo-pedido', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-firebase-appcheck': token }, body: JSON.stringify({ id, servico }) });
-  } catch (e) { console.warn('Alerta ao dono não enviado:', e); }
+    const token = await tokenAppCheck();
+    const r = await fetch('/api/alerta-novo-pedido', {
+      method: 'POST', keepalive: true,
+      headers: { 'content-type': 'application/json', 'x-firebase-appcheck': token },
+      body: JSON.stringify({ id, prova })
+    });
+    if (!r.ok) console.warn('Alerta ao dono não confirmado:', r.status);
+  } catch {
+    console.warn('Alerta ao dono indisponível.');
+  }
+}
+
+export async function persistirCotacao(id, gravar, { criarProva = provaDoAlerta, avisar = avisarDono } = {}) {
+  const prova = await criarProva().catch(() => null);
+  await gravar(prova ? { alertaHash: prova.alertaHash } : {});
+  if (prova) void Promise.resolve().then(() => avisar(id, prova.prova)).catch(() => {});
 }

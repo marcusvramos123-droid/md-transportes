@@ -1,7 +1,2 @@
 User-agent: *
-Allow: /
-Disallow: /admin.html
-Disallow: /gestao.html
-Disallow: /equipe.html
-
-Sitemap: https://bright-klepon-70c3d3.netlify.app/sitemap.xml
+Disallow: /

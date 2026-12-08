@@ -1,0 +1,19 @@
+  /*
+   VOICE   ferramenta de trabalho do dono: números primeiro, ação a um toque
+   IDEA    o quadro de pedidos do escritório da transportadora, no bolso
+   PICTURE os contadores e a fila de pedidos, que são a própria tela
+   COLOUR  claro: branco e azul-céu, azul da rosa-dos-ventos nas ações, vermelho do norte para o que espera resposta
+   TYPE    Cinzel nos títulos + Montserrat no texto
+  */
+  html, body { overscroll-behavior-y: none; }
+  body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  .tabbtn[aria-current="page"] { color: #195f9e; }
+  .tabbtn[aria-current="page"] .tabdot { opacity: 1; }
+  .chipf[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
+  .st[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
+  .screen { animation: entra .25s ease both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #toast { transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+  #toast.off { transform: translate(-50%, -140%); opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .screen { animation: none; } #toast { transition: none; } }
+  .press:active { transform: scale(.98); }

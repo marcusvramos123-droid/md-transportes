@@ -1,3 +1,5 @@
+> Documento histórico da interface. Para rodar este pacote localmente, siga [README.md](README.md). As instruções históricas de publicação e configuração externa ficam fora do escopo deste pacote.
+
 # MD Transportes — Site + Banco de Dados (Firebase)
 
 ## O que tem nesta pasta
@@ -39,11 +41,9 @@
 2. Em "Método de login", ative **E-mail/senha** → Salvar.
 3. Aba **Usuários → Adicionar usuário** → coloque seu e-mail e uma senha forte.
 
-### 5. Publicar as regras de segurança
-1. Abra o arquivo **`firestore.rules`** e troque `SEU-EMAIL@gmail.com` pelo e-mail do passo 4 (exatamente igual).
-2. No Firebase: **Firestore Database → aba Regras** → apague tudo, cole o conteúdo do arquivo → **Publicar**.
+### 5. Preparar o acesso administrativo e as regras
 
-Com isso: qualquer visitante só consegue **enviar** cotação; só você (logado) consegue **ver, editar e apagar**.
+Siga [MIGRATION.md](MIGRATION.md) para verificar o e-mail do gestor, conceder a claim administrativa pelo UID e confirmar a conta de recuperação antes de uma publicação autorizada. O acesso ao painel e às funções administrativas depende da claim e de e-mail verificado.
 
 ### 6. Colocar o site no ar
 **Netlify (mais fácil):** acesse **app.netlify.com/drop** e arraste a pasta inteira `md-transportes`. Pronto, ele te dá um endereço `algo.netlify.app`.
@@ -51,7 +51,7 @@ Com isso: qualquer visitante só consegue **enviar** cotação; só você (logad
 **Vercel:** crie uma conta em vercel.com → **Add New → Project** → envie a pasta (ou conecte pelo GitHub) → Deploy.
 
 ### 7. Liberar o endereço no Firebase (importante para o login)
-**Authentication → Configurações → Domínios autorizados → Adicionar domínio** → cole o endereço do site (ex.: `md-transportes.netlify.app`, sem `https://`). Se depois usar um domínio próprio (ex.: `mdtransportes.com.br`), adicione ele também.
+**Authentication → Configurações → Domínios autorizados → Adicionar domínio** → cole o endereço do site (ex.: `projeto.example.invalid`, sem `https://`). Se depois usar um domínio próprio (ex.: `mdtransportes.com.br`), adicione ele também.
 
 ### 8. Testar
 1. Abra o site, faça uma cotação de teste.
@@ -65,7 +65,7 @@ Com isso: qualquer visitante só consegue **enviar** cotação; só você (logad
 
 ## O aplicativo (iPhone e Android)
 
-O app fica em **`seu-site/app.html`** (ex.: `md-transportes.netlify.app/app.html`) e usa o mesmo banco de dados: as cotações do app aparecem no painel com a etiqueta **App**, com todos os detalhes do serviço.
+O app fica em **`seu-site/app.html`** (ex.: `projeto.example.invalid/app.html`) e usa o mesmo banco de dados: as cotações do app aparecem no painel com a etiqueta **App**, com todos os detalhes do serviço.
 
 ### Como o cliente instala (grátis, sem loja)
 - **Android (Chrome):** abre o link → aparece o botão **Instalar** no app (ou menu ⋮ → *Instalar app*).
@@ -91,7 +91,7 @@ Tudo que você muda no painel (telefone, e-mail, horários, textos dos serviços
 
 ## MD Gestão: o app do dono
 
-Endereço: **`seu-site/gestao.html`** (ex.: `md-transportes.netlify.app/gestao.html`). Ele usa o mesmo login do painel (o e-mail que está no `firestore.rules`).
+Endereço: **`seu-site/gestao.html`** (ex.: `projeto.example.invalid/gestao.html`). Ele usa o mesmo login do painel (o e-mail que está no `firestore.rules`).
 
 ### Instalar no celular do dono
 - **Android (Chrome):** abra o endereço → menu ⋮ → **Instalar app**.
@@ -106,12 +106,10 @@ Endereço: **`seu-site/gestao.html`** (ex.: `md-transportes.netlify.app/gestao.h
 - **Protocolo único:** cada pedido recebe um número (ex.: `MD-K7Q2XM`) que aparece igual no WhatsApp do cliente, no app do cliente, no site e no MD Gestão.
 
 ### Sobre os alertas
-- Com o MD Gestão **aberto ou minimizado há pouco tempo**, cada pedido novo toca um som, vibra e mostra um aviso; o ícone mostra quantos pedidos esperam resposta.
-- Com o app **totalmente fechado**, o celular pode não avisar. Para notificação mesmo com o app fechado (como o WhatsApp faz), é preciso ativar o Firebase Cloud Messaging com uma Cloud Function, o que exige o plano **Blaze** do Firebase (pago por uso, com cota gratuita). Isso pode ser adicionado depois.
-- Enquanto isso, o WhatsApp continua sendo o aviso garantido: todo pedido também abre o WhatsApp da MD com a mensagem pronta e o protocolo.
 
-### Importante se você já publicou as regras antes
-As regras do banco mudaram (agora aceitam o protocolo). Cole o `firestore.rules` atualizado de novo em **Firestore Database → Regras → Publicar**, senão os pedidos novos não serão salvos.
+- Com a Gestão aberta, as cotações novas aparecem em tempo real. Os alertas com o app fechado usam Web Push, com inscrição por aparelho e atestação App Check na chamada de envio.
+- O alerta consulta a cotação gravada e usa o mesmo protocolo do WhatsApp. Se a gravação ainda estiver pendente, o cliente pode usar o WhatsApp enquanto aguarda confirmação.
+- A preparação de chaves, inscrições existentes e App Check para uma publicação futura consta em [MIGRATION.md](MIGRATION.md).
 
 ---
 

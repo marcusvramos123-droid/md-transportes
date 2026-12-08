@@ -1,0 +1,16 @@
+  /*
+   VOICE   app de serviço: direto, tátil, sem rodeios — cada toque leva a uma cotação
+   IDEA    o balcão de atendimento da transportadora no bolso: escolher, entender, pedir
+   PICTURE caminhão MD na tela inicial; cada serviço com seu ícone grande
+   COLOUR  claro: branco e azul-céu, azul da rosa-dos-ventos nas ações, vermelho do norte nos acentos
+   TYPE    Cinzel nos títulos (letreiro da logo) + Montserrat no texto
+  */
+  html, body { overscroll-behavior-y: none; }
+  body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  .chip[aria-pressed="true"] { background: #1f74c0; color: #fff; border-color: #1f74c0; }
+  .tabbtn[aria-current="page"] { color: #195f9e; }
+  .tabbtn[aria-current="page"] .tabdot { opacity: 1; }
+  .screen { animation: entra .28s ease both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .screen { animation: none; } }
+  .press { transition: transform .12s ease; } .press:active { transform: scale(.97); }
