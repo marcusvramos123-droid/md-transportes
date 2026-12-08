@@ -18,6 +18,11 @@
 - **Observação:** o Mateus mantém o papel Editor (legado) no projeto por decisão do proprietário; a conta de leitura serve para que o diagnóstico rode sem capacidade de alteração.
 - **LGPD:** o diagnóstico expõe dados pessoais (clientes e funcionários). Recomendado termo de sigilo e ciência da MD Transportes (controladora).
 
+### Complemento 1 — limite do script (aprovado em 08/12/2026 às 16:01, horário de Fortaleza)
+- O script de diagnóstico consulta o limite informado **mais um** registro para detectar truncamento.
+- Aprovado o argumento **199**: no máximo **200 documentos por coleção** do Firestore e até **199 usuários** do Authentication por consulta (até 200 se o script também buscar o registro extra de verificação).
+- Nenhuma alteração de IAM, credenciais ou infraestrutura neste complemento.
+
 ### Revogação
 1. Console → IAM → Contas de serviço → md-diag-leitura → Principais com acesso → remover "Criador do token" do Mateus.
 2. Desativar ou excluir a conta md-diag-leitura.
