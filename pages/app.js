@@ -43,7 +43,7 @@ const TELAS = {
   inicio() {
     const ultima = store.get('md_historico', [])[0];
     return `
-    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-36 text-navy-900">
+    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-40 text-navy-900">
       <div class="relative z-10 flex items-center justify-between pt-1">
         <div class="flex items-center gap-3"><img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="48" style="height:48px;width:auto" class="h-12 w-auto"></div>
         <button id="btnInstalar" class="hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-amber-600 shadow-sm"><i data-lucide="download" class="h-4 w-4"></i>Instalar</button>
@@ -60,8 +60,8 @@ const TELAS = {
         <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
         <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
       </div>
-      <svg viewBox="0 0 360 132" preserveAspectRatio="xMidYMax slice" class="pointer-events-none absolute inset-x-0 bottom-0 h-[8.5rem] w-full" aria-hidden="true">
-        <path d="M0 80 q14-12 28-2 q10-14 26-4 q12-10 24 0 q16-15 32-3 q10-9 22 1 q14-13 30-2 q12-11 26 0 q10-10 24 1 q14-12 30-3 q12-9 24 1 q14-12 30-1 q10-8 22 2 q12-9 22-1 V92 H0Z" fill="#cfe4f4"/>
+      <svg viewBox="0 0 360 132" preserveAspectRatio="xMidYMax slice" class="pointer-events-none absolute inset-x-0 bottom-6 h-[8.5rem] w-full" aria-hidden="true">
+        <path d="M0 80 q14-12 28-2 q10-14 26-4 q12-10 24 0 q16-15 32-3 q10-9 22 1 q14-13 30-2 q12-11 26 0 q10-10 24 1 q14-12 30-3 q12-9 24 1 q14-12 30-1 q10-8 22 2 q12-9 22-1 V92 H0Z" fill="#b9d6ec"/>
         <path d="M0 90 H180 Q196 88 206 92 T240 94 H360 V100 H0Z" fill="#d8c39b" opacity=".75"/>
         <path d="M0 90 H170 Q188 92 200 95 T236 98 L0 98Z" fill="#4a4740" opacity=".45"/>
         <rect x="0" y="100" width="360" height="32" fill="#c3cfdb"/>
