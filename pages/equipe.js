@@ -120,6 +120,8 @@ let pararTarefas, pararAvisos;
 let leituraOrdem;
 let versaoLeitor = 0;
 
+// Quem trabalha no escritório só bate ponto: sem bipagem de notas nem tarefas de rota.
+const soPonto = () => /administrativ|escrit[oó]rio/i.test(String(perfil?.funcao || ''));
 let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false;
 const lidas = [];   // notas lidas nesta sessão do leitor
 const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
@@ -174,6 +176,7 @@ onIdTokenChanged(auth, async user => {
     eu = user;
     try { localStorage.setItem('md_equipe', '1'); } catch {}
     $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
+    document.querySelector('nav[aria-label="Navegação da equipe"]')?.classList.toggle('hidden', soPonto());
     show('vApp'); ouvir(); rota(); icons(); ligarGps(); sincronizarFila();
   }, semAcesso);
 });
@@ -185,6 +188,7 @@ function ouvir() {
     if (navigator.onLine && s.metadata?.fromCache !== true) mostrarConexao('confirmado', 'Conectado · ' + (perfil.funcao || 'Equipe'));
     rota(true);
   }, avisarConexao));
+  if (soPonto()) return;
   paradas.push(equipe.observarRegistros('entregas', eu.uid, 'status', 'rota', s => {
     emRota = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => !d.ordemId); rota(true);
   }, avisarConexao));
@@ -307,7 +311,7 @@ document.addEventListener('click', ev => {
 function rota(silencioso) {
   if (!eu) return;
   if (!perfil) return;
-  const r = location.hash.slice(1) || 'ponto';
+  const r = soPonto() ? 'ponto' : (location.hash.slice(1) || 'ponto');
   if (r === 'tarefas') {
     if (!$('tarefasAtribuidas')) {
       $('tela').innerHTML = '<section class="p-4"><h1 class="font-display text-xl font-bold">Minhas tarefas</h1><div id="avisosOperacionais" class="mt-2" aria-live="polite"></div><div id="filaOperacional" class="mt-2" aria-live="polite"></div><div id="tarefasAtribuidas"></div></section>';
