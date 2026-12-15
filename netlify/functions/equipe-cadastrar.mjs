@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { corpoJson, handler, HttpError, metodo, resposta, servicos, validarOrigem, verificarDono } from './_comum.mjs';
 
-const funcoes = new Set(['Motorista', 'Ajudante', 'Escritório', 'Outro']);
+const funcoes = new Set([
+  'Motorista de carro leve', 'Motorista de caminhão truck', 'Ajudante',
+  'Auxiliar administrativo', 'Assistente administrativo',
+  // Nomes antigos continuam aceitos para não quebrar cadastros e telas já abertas.
+  'Motorista', 'Escritório', 'Outro'
+]);
 
 function validarCadastro(body) {
   const { usuario, senha, funcao, operacao } = body;

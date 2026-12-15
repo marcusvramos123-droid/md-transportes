@@ -555,7 +555,7 @@ if (!firebaseConfigurado()) {
           <p class="mt-1 text-sm text-slate-600">Ele entra no app da MD em Contato → Área da equipe MD, com o usuário e a senha que você criar aqui.</p>
           <div class="mt-3 space-y-3">
             <div><label class="mb-1 block text-sm font-semibold" for="pNome">Nome</label><input id="pNome" class="field" maxlength="60" required></div>
-            <div><label class="mb-1 block text-sm font-semibold" for="pFuncao">Função</label><select id="pFuncao" class="field"><option>Motorista</option><option>Ajudante</option><option>Escritório</option><option>Outro</option></select></div>
+            <div><label class="mb-1 block text-sm font-semibold" for="pFuncao">Função</label><select id="pFuncao" class="field"><option>Motorista de carro leve</option><option>Motorista de caminhão truck</option><option>Ajudante</option><option>Auxiliar administrativo</option><option>Assistente administrativo</option><option>Outro</option></select></div>
             <div><label class="mb-1 block text-sm font-semibold" for="pUsuario">Usuário (sem espaço)</label><input id="pUsuario" class="field" maxlength="30" autocapitalize="none" spellcheck="false" placeholder="ex.: joao" required></div>
             <div><label class="mb-1 block text-sm font-semibold" for="pSenha">Senha (mínimo 6)</label><input id="pSenha" type="password" autocomplete="new-password" class="field" minlength="6" maxlength="40" required></div>
           </div>
