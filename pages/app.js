@@ -4,6 +4,7 @@ import { iniciarPaginaPublica } from '../services/publico.js';
 import { SERVICOS_APP as SERVICOS } from '../services/catalogo-app.js';
 import { porId as $, escaparHTML as esc, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
+import { instalarRolagem } from '../components/rolagem.js';
 import { armazenamento as store } from '../utils/storage.js';
 
 ativarAtalhoConteudo();
@@ -47,16 +48,18 @@ const TELAS = {
         <div class="flex items-center gap-3"><img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="48" style="height:48px;width:auto" class="h-12 w-auto"></div>
         <button id="btnInstalar" class="hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-amber-600 shadow-sm"><i data-lucide="download" class="h-4 w-4"></i>Instalar</button>
       </div>
-      <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
-      <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
-      <svg viewBox="0 0 320 120" class="pointer-events-none absolute -bottom-1 right-0 w-[78%] opacity-95" aria-hidden="true">
+      <div data-parallax-some="240">
+        <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
+        <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
+      </div>
+      <svg viewBox="0 0 320 120" class="pointer-events-none absolute -bottom-1 right-0 w-[78%] opacity-95" aria-hidden="true" data-rolagem-caminhao>
         <rect x="0" y="96" width="320" height="24" fill="#c3cfdb"/>
         <g fill="#1f74c0" opacity=".7"><rect x="10" y="108" width="34" height="4" rx="2"/><rect x="80" y="108" width="34" height="4" rx="2"/><rect x="150" y="108" width="34" height="4" rx="2"/><rect x="220" y="108" width="34" height="4" rx="2"/></g>
         <rect x="70" y="30" width="160" height="66" rx="6" fill="#fff" stroke="#d3dbe5" stroke-width="1.5"/>
         <image href="icons/logo-md.png" x="76" y="44" width="148" height="46"/>
         <path d="M230 46 H266 L292 76 V96 H230Z" fill="#1f74c0"/><path d="M238 54 H262 L280 76 H238Z" fill="#0c1016" opacity=".85"/>
-        <circle cx="105" cy="98" r="14" fill="#05070a"/><circle cx="105" cy="98" r="6" fill="#c7cfdd"/>
-        <circle cx="265" cy="98" r="14" fill="#05070a"/><circle cx="265" cy="98" r="6" fill="#c7cfdd"/>
+        <g class="roda"><circle cx="105" cy="98" r="14" fill="#05070a"/><circle cx="105" cy="98" r="6" fill="#c7cfdd"/><path d="M105 86v24M93 98h24" stroke="#c7cfdd" stroke-width="2"/></g>
+        <g class="roda"><circle cx="265" cy="98" r="14" fill="#05070a"/><circle cx="265" cy="98" r="6" fill="#c7cfdd"/><path d="M265 86v24M253 98h24" stroke="#c7cfdd" stroke-width="2"/></g>
       </svg>
     </section>
 
@@ -82,7 +85,7 @@ const TELAS = {
 
     <section class="mt-6 px-4">
       <div class="grid grid-cols-3 gap-2 rounded-2xl bg-white p-4 text-center text-navy-900 ring-1 ring-slate-200">
-        <div><p class="text-xl font-extrabold text-amber-500">+4 anos</p><p class="text-[11px] text-slate-500">de mercado</p></div>
+        <div><p class="text-xl font-extrabold text-amber-500" data-contar="4" data-prefixo="+" data-sufixo=" anos">+4 anos</p><p class="text-[11px] text-slate-500">de mercado</p></div>
         <div><p class="text-xl font-extrabold text-amber-500">R$ 1 mi</p><p class="text-[11px] text-slate-500">capital social</p></div>
         <div><p class="text-xl font-extrabold text-amber-500">Sob medida</p><p class="text-[11px] text-slate-500">hora marcada</p></div>
       </div>
@@ -400,6 +403,7 @@ let ultimoEnvio = null;
 /* =====================================================================
    NAVEGAÇÃO (rotas por # — o botão voltar do Android funciona)
    ===================================================================== */
+const rolagem = instalarRolagem({ tela: $('tela') });
 function rota() {
   const r = location.hash.slice(1) || 'inicio';
   let html = '', aba = 'inicio';
@@ -421,6 +425,7 @@ function rota() {
   if (r === 'inicio' || !r) prepararInstalacao();
   icons();
   window.scrollTo(0, 0);
+  rolagem.atualizar();
 }
 
 /* ---------- eventos (delegação) ---------- */

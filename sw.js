@@ -1,6 +1,6 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-dev-v28';
+const VERSAO = 'md-app-dev-v29';
 const ARQUIVOS = [
   'app.html', 'gestao.html', 'equipe.html', 'firebase-config.js', 'analytics.js', 'atualizar.js', 'operacao.js',
   'manifest.webmanifest', 'manifest-gestao.webmanifest', 'manifest-equipe.webmanifest',
@@ -9,7 +9,7 @@ const ARQUIVOS = [
   'icons/equipe-192.png', 'icons/equipe-apple-touch.png', 'vendor/lucide-0.460.0.min.js',
   'styles/tailwind.css', 'styles/design.css', 'styles/app.css', 'styles/gestao.css', 'styles/equipe.css',
   'pages/app-redirect.js', 'pages/app.js', 'pages/gestao.js', 'pages/equipe.js',
-  'components/icons.js', 'components/login.js', 'components/ordens.js', 'components/automacao.js', 'components/bloqueio.js',
+  'components/icons.js', 'components/login.js', 'components/ordens.js', 'components/automacao.js', 'components/bloqueio.js', 'components/rolagem.js',
   'services/acompanhamento.js', 'services/ordens.js', 'services/fila-entregas.js', 'services/catalogo.js', 'services/catalogo-app.js', 'services/configuracao.js', 'services/cotacoes.js',
   'services/equipe.js', 'services/firebase.js', 'services/notificacoes.js', 'services/publico.js',
   'utils/orcamento.js', 'utils/dom.js', 'utils/format.js', 'utils/nota.js', 'utils/storage.js'
