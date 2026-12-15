@@ -41,10 +41,10 @@ async function contaDesativada(auth, uid, email, senha) {
   return user;
 }
 
-export async function cadastrar({ db, auth }, body) {
+export async function cadastrar({ db, auth, equipeDominio = '@equipe.example.test' }, body) {
   const { usuario, nome, funcao, operacao, senha } = validarCadastro(body);
   const uid = 'md-equipe-' + createHash('sha256').update(usuario).digest('hex');
-  const email = usuario + '@equipe.example.test';
+  const email = usuario + equipeDominio;
   const ref = db.doc(`_equipeCadastro/${uid}`);
   const perfil = db.doc(`equipe/${uid}`);
   const estado = await db.runTransaction(async tx => {

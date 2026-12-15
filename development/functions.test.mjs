@@ -11,6 +11,7 @@ import { alertaChave } from '../netlify/functions/alerta-chave.mjs';
 import { alertaInscrever } from '../netlify/functions/alerta-inscrever.mjs';
 import { alertaNovoPedido } from '../netlify/functions/alerta-novo-pedido.mjs';
 import { equipeCadastrar } from '../netlify/functions/equipe-cadastrar.mjs';
+import { equipeSenha } from '../netlify/functions/equipe-senha.mjs';
 import { servicos } from '../netlify/functions/_comum.mjs';
 import { dadosExportados } from '../operacao.js';
 import { persistirCotacao } from '../firebase-config.js';
@@ -152,6 +153,25 @@ test('Cadastro concorrente preserva um único UID e rejeita operação diferente
   await services.auth.createUser({ uid: 'fixture-legado-externo', email: 'existente@equipe.example.test', password: senha });
   assert.equal((await endpoint(cadastro(registro('existente')))).status, 409);
   assert.equal((await services.db.doc('equipe/fixture-legado-externo').get()).exists, false);
+});
+
+test('Troca de senha da equipe exige dono, corrige o domínio do login e não toca em administradores', async () => {
+  const r = await equipeCadastrar(() => services)(cadastro(registro('motorista-senha')));
+  assert.equal(r.status, 200);
+  const { uid } = await r.json();
+  const trocar = (body, token = admin, extra = {}) => equipeSenha(() => ({ ...services, ...extra }))(req('/api/equipe-senha', { body, token }));
+  assert.equal((await trocar({ uid, senha: 'nova-senha-1' }, nonAdmin)).status, 403);
+  assert.equal((await trocar({ uid, senha: '123' })).status, 400);
+  assert.equal((await trocar({ uid, senha: 'nova-senha-1', mdAdmin: true })).status, 400);
+  assert.equal((await trocar({ uid: adminUid, senha: 'nova-senha-1' })).status, 404);
+  const ok = await trocar({ uid, senha: 'nova-senha-1' }, admin, { equipeDominio: '@equipe.mdtransportes.com.br' });
+  assert.equal(ok.status, 200);
+  const user = await services.auth.getUser(uid);
+  assert.equal(user.email, 'motorista-senha@equipe.mdtransportes.com.br');
+  assert.equal(user.customClaims?.mdAdmin, undefined);
+  await services.db.doc('equipe/' + adminUid).set({ nome: 'Fixture', usuario: 'dono', ativo: true });
+  try { assert.equal((await trocar({ uid: adminUid, senha: 'nova-senha-1' })).status, 409); }
+  finally { await services.db.doc('equipe/' + adminUid).delete(); }
 });
 
 test('Falha de perfil mantém conta desativada, e a mesma operação retoma sem duplicar', async () => {

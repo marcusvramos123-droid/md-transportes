@@ -511,7 +511,7 @@ if (!firebaseConfigurado()) {
   const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
   const ms = t => t?.toMillis ? t.toMillis() : Date.now();
   const mapa = x => x.lat ? `<a href="/simular/mapa?q=${Number(x.lat)},${Number(x.lng)}" target="_blank" rel="noopener" class="font-semibold text-amber-600 underline">ver no mapa</a>` : '<span class="text-slate-400">sem localização</span>';
-  let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '';
+  let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '', eqSenhaUid = null;
   function ouvirEquipe() {
     if (eqDiaOuvido === eqDia) return;
     eqDiaOuvido = eqDia; eqParadas.forEach(f => f()); eqParadas = [];
@@ -564,9 +564,16 @@ if (!firebaseConfigurado()) {
         </form>
         <h2 class="mt-6 font-bold">Equipe (${eqPessoas.length})</h2>
         ${eqPessoas.length ? `<ul class="mt-2 space-y-2">${eqPessoas.map(p => `
-          <li class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+          <li class="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
             <div class="flex-1"><p class="font-bold ${p.ativo === false ? 'text-slate-400 line-through' : ''}">${esc(p.nome)}</p><p class="text-xs text-slate-500">${esc(p.funcao || '')} · usuário <b>${esc(p.usuario || '')}</b></p></div>
+            ${p.provisionando ? '' : `<button data-senha="${esc(p.uid)}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Senha</button>`}
             ${p.provisionando ? '<span class="text-xs font-semibold text-slate-500">Cadastro pendente</span>' : `<button data-ativo="${esc(p.uid)}" data-v="${p.ativo === false ? '1' : '0'}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${p.ativo === false ? 'text-emerald-700 ring-1 ring-emerald-200' : 'text-red-600 ring-1 ring-red-200'}">${p.ativo === false ? 'Liberar' : 'Bloquear'}</button>`}
+            ${eqSenhaUid === p.uid ? `<form id="formSenha" data-uid="${esc(p.uid)}" class="flex w-full flex-wrap items-end gap-2">
+              <div class="min-w-[180px] flex-1"><label class="mb-1 block text-sm font-semibold" for="pNovaSenha">Nova senha de ${esc(p.nome)}</label><input id="pNovaSenha" type="password" autocomplete="new-password" class="field" minlength="6" maxlength="40" required></div>
+              <button class="press min-h-[48px] rounded-xl bg-amber-500 px-4 font-bold text-white">Salvar senha</button>
+              <button type="button" data-senha-cancelar class="min-h-[48px] rounded-xl px-3 font-semibold text-slate-600">Cancelar</button>
+              <p id="pSenhaMsg" class="w-full text-sm font-semibold" role="status"></p>
+            </form>` : ''}
           </li>`).join('')}</ul>` : '<p class="mt-2 text-sm text-slate-500">Ninguém cadastrado ainda.</p>'}
       </section>`;
     }
@@ -655,11 +662,34 @@ if (!firebaseConfigurado()) {
     const v = t.closest('[data-ver]');
     if (v) { const x = (v.dataset.col === 'p' ? eqPontos : eqEntregas).find(y => y.id === v.dataset.ver); const src = x?.[v.dataset.campo || 'foto']; if (src) verFoto(src); return; }
     if (t.closest('#eqCsv')) { try { await baixarMes(); } catch (e) { alert('Não foi possível gerar a planilha: ' + (e.code || e.message)); } return; }
+    const sn = t.closest('[data-senha]');
+    if (sn) { eqSenhaUid = eqSenhaUid === sn.dataset.senha ? null : sn.dataset.senha; rota(true); setTimeout(() => $('pNovaSenha')?.focus(), 0); return; }
+    if (t.closest('[data-senha-cancelar]')) { eqSenhaUid = null; rota(true); return; }
     const at = t.closest('[data-ativo]');
     if (at) { try { await equipe.alterarAcesso(at.dataset.ativo, at.dataset.v === '1'); } catch (e) { alert('Não foi possível salvar.'); } }
   });
   document.addEventListener('change', ev => { if (ev.target.id === 'eqDia' && ev.target.value) { eqDia = ev.target.value; ouvirEquipe(); rota(true); } });
   document.addEventListener('submit', ev => { if (ev.target.id === 'formPessoa') { ev.preventDefault(); cadastrarPessoa(); } });
+  let trocandoSenha = false;
+  async function salvarSenha(form) {
+    if (trocandoSenha) return;
+    const uid = form.dataset.uid, senha = $('pNovaSenha').value, mensagem = $('pSenhaMsg');
+    const pessoa = eqPessoas.find(p => p.uid === uid);
+    trocandoSenha = true;
+    mensagem.textContent = 'Salvando…';
+    try {
+      const r = await apiAdministrativa(auth.currentUser, '/api/equipe-senha', 'POST', { uid, senha });
+      if (!r.ok) throw new Error(r.status === 400 ? 'A senha precisa ter de 6 a 40 caracteres.' : 'Tente novamente.');
+      eqSenhaUid = null;
+      eqMsg = `✓ Senha de ${pessoa?.nome || 'funcionário'} trocada. Usuário: ${pessoa?.usuario || ''}`;
+      rota(true);
+    } catch (e) {
+      mensagem.textContent = 'Não foi possível trocar a senha. ' + e.message;
+    } finally {
+      trocandoSenha = false;
+    }
+  }
+  document.addEventListener('submit', ev => { if (ev.target.id === 'formSenha') { ev.preventDefault(); salvarSenha(ev.target); } });
 
   function rota(silencioso) {
     if (!uidGestao) return;

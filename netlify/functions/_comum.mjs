@@ -102,7 +102,9 @@ export function servicos() {
     db: getFirestore(app),
     appCheck: live ? getAppCheck(app) : null,
     appId: process.env.MD_FIREBASE_APP_ID,
-    origin: process.env.MD_PUBLIC_ORIGIN
+    origin: process.env.MD_PUBLIC_ORIGIN,
+    // Mesmo domínio que o app Equipe usa no login (o build de produção troca o do front).
+    equipeDominio: live ? '@equipe.mdtransportes.com.br' : '@equipe.example.test'
   };
 }
 
