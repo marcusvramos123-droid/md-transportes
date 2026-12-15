@@ -15,8 +15,8 @@ const MAX_ERROS = 5;
 const RELOCK_MS = 5 * 60 * 1000;
 const ITERACOES = 150000;
 
-const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const deB64 = texto => Uint8Array.from(atob(texto.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((texto.length + 3) % 4)), c => c.charCodeAt(0));
+const b64 = bytes => window.btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const deB64 = texto => Uint8Array.from(window.atob(texto.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((texto.length + 3) % 4)), c => c.charCodeAt(0));
 const aleatorio = n => crypto.getRandomValues(new Uint8Array(n));
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -45,7 +45,7 @@ function iguais(a, b) {
 export async function biometriaDisponivel() {
   try {
     return !!(window.isSecureContext && window.PublicKeyCredential &&
-      await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+      await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
   } catch { return false; }
 }
 
