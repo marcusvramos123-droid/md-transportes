@@ -8,6 +8,7 @@ import { repositorioEquipe, usuarioEquipe } from '../services/equipe.js';
 import { iniciarFirebase, firebaseConfigurado } from '../services/firebase.js';
 import { repositorioCotacoes } from '../services/cotacoes.js';
 import { vincularLogin } from '../components/login.js';
+import { criarBloqueio } from '../components/bloqueio.js';
 import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
 import { armazenamento as store } from '../utils/storage.js';
@@ -64,9 +65,10 @@ if (!firebaseConfigurado()) {
 
   /* ---------------- login ---------------- */
   const msg = (t, ok) => { const e = $('loginMsg'); e.textContent = t; e.className = 'rounded-lg px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'); };
+  const bloqueio = criarBloqueio({ uid: () => uidGestao, nome: () => 'Gestão', sair: () => { void signOut(auth); } });
   vincularLogin($('loginForm'),
-    () => signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value),
-    () => msg('E-mail ou senha incorretos.'));
+    () => { bloqueio.confiarProximoLogin(); return signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value); },
+    () => { bloqueio.aoSair(); msg('E-mail ou senha incorretos.'); });
   $('btnReset').addEventListener('click', async () => {
     const e = $('email').value.trim(); if (!e) return msg('Digite seu e-mail acima e toque de novo.');
     try { await sendPasswordResetEmail(auth, e); msg('Enviamos um link para criar uma nova senha.', true); } catch (er) { msg('Não foi possível enviar. Confira o e-mail.'); }
@@ -84,6 +86,7 @@ if (!firebaseConfigurado()) {
       eqParadas.forEach(f => f()); eqParadas = []; eqDiaOuvido = null;
       pedidos = []; eqPontos = []; eqEntregas = []; eqPessoas = [];
       uidGestao = null;
+      bloqueio.aoSair();
       $('tela').replaceChildren();
       try { localStorage.removeItem('md_dono'); } catch {}
     }
@@ -99,6 +102,7 @@ if (!firebaseConfigurado()) {
     uidGestao = user.uid;
     try { localStorage.setItem('md_dono', '1'); } catch {}
     show('vApp'); conhecidos = null; ouvir(); rota(); icons();
+    bloqueio.aoEntrar();
     if (alertasLigados()) inscreverPush().then(() => { if (location.hash === '#ajustes') rota(true); });
   });
 
@@ -492,6 +496,7 @@ if (!firebaseConfigurado()) {
         <p><span class="text-slate-500">Conectado como</span> <b class="break-all">${esc(auth.currentUser?.email || '')}</b></p>
         <a href="admin.html" class="mt-3 flex min-h-[44px] items-center gap-2 font-semibold text-amber-600"><i data-lucide="monitor" class="h-4 w-4"></i>Abrir o painel no computador</a>
         <a href="app.html?cliente=1" class="flex min-h-[44px] items-center gap-2 font-semibold text-amber-600"><i data-lucide="smartphone" class="h-4 w-4"></i>Ver o app como o cliente vê</a>
+        <button id="bloqueioGestao" class="mt-2 flex min-h-[44px] w-full items-center gap-2 font-semibold text-amber-600">🔒 Bloqueio com Face ID / digital ${bloqueio.ativo() ? '(ativado)' : ''}</button>
         <button id="sair" class="mt-2 min-h-[44px] w-full rounded-xl font-semibold text-red-600 ring-1 ring-red-200">Sair</button>
       </div>
     </section>`;
@@ -724,6 +729,7 @@ if (!firebaseConfigurado()) {
       catch { alert('Não foi possível confirmar a remoção no servidor. Tente desligar novamente.'); }
       return rota(true);
     }
+    if (t.closest('#bloqueioGestao')) { await bloqueio.configurar(); return; }
     if (t.closest('#sair')) {
       try { await desligarAlertas(); }
       catch { alert('A remoção da inscrição neste aparelho ficou pendente.'); }

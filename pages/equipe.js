@@ -10,6 +10,7 @@ import { lerChave } from '../utils/nota.js';
 import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
 import { administrador } from '../operacao.js';
+import { criarBloqueio } from '../components/bloqueio.js';
 
 ativarAtalhoConteudo();
 
@@ -128,13 +129,16 @@ const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoN
 let modoEntrega = null;  // nota que está sendo conferida na entrega
 
 vincularLogin($('loginForm'),
-  () => signInWithEmailAndPassword(auth, paraEmail($('usuario').value), $('senha').value),
+  () => { bloqueio.confiarProximoLogin(); return signInWithEmailAndPassword(auth, paraEmail($('usuario').value), $('senha').value); },
   e => {
+    bloqueio.aoSair();
     const m = $('loginMsg');
     m.textContent = e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'Usuário ou senha incorretos.';
     m.className = 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
   });
-const sair = () => { try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
+const sair = () => { bloqueio.aoSair(); try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
+const bloqueio = criarBloqueio({ uid: () => eu?.uid || null, nome: () => perfil?.nome || '', sair: () => sair() });
+$('bloqueio').addEventListener('click', () => { void bloqueio.configurar(); });
 $('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair); $('sairDono').addEventListener('click', () => { try { localStorage.removeItem('md_dono'); } catch (e) {} signOut(auth); });
 
 let sessao = 0;
@@ -178,6 +182,7 @@ onIdTokenChanged(auth, async user => {
     $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
     document.querySelector('nav[aria-label="Navegação da equipe"]')?.classList.toggle('hidden', soPonto());
     show('vApp'); ouvir(); rota(); icons(); ligarGps(); sincronizarFila();
+    bloqueio.aoEntrar();
   }, semAcesso);
 });
 
