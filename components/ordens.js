@@ -25,6 +25,26 @@ const erros = {
   'ordem-ja-configurada': 'Já existe uma ordem com configuração diferente. Consulte a ordem vinculada.',
   tarefa: 'A tarefa deixou de estar disponível para esta conta.'
 };
+// Distribuição automática: qual função atende cada serviço (pelo nome do serviço na cotação).
+// Armazenamento e serviços sem regra ficam para o dono escolher.
+const FUNCAO_DO_SERVICO = [
+  [/coleta|entrega/i, /motorista de carro leve/i],
+  [/viagem|frete|transporte/i, /caminh[aã]o/i],
+  [/carga|descarga|m[aã]o de obra/i, /motorista/i]
+];
+export function funcaoAtende(servico, funcao) {
+  const regra = FUNCAO_DO_SERVICO.find(([s]) => s.test(String(servico || '')));
+  return !!regra && regra[1].test(String(funcao || ''));
+}
+// Prazo = data que o cliente pediu na cotação (08:00 em Manaus), no formato do campo datetime-local.
+export function prazoDaCotacao(cotacao) {
+  const d = cotacao?.detalhes || {};
+  for (const k of ['Data desejada', 'Data de início', 'Data', 'Data de ida', 'Data de entrada']) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(d[k] || '').trim());
+    if (m) return `${m[3]}-${m[2]}-${m[1]}T08:00`;
+  }
+  return '';
+}
 const label = (texto, html) => `<label class="block text-sm font-semibold">${texto}${html}</label>`;
 const form = (acao, conteudo, enviar, props = '') => `<form data-operacao-ordem="${acao}" ${props} class="${bloco}">
   ${conteudo}<button class="${classeBotao}${['cancelar', 'desvincular'].includes(acao) ? ' md-button--danger-solid' : ''}">${enviar}</button></form>`;
@@ -196,6 +216,24 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       </div>`;
   }
 
+  // O sistema escolhe sozinho: entre os ativos da função do serviço, quem tem menos ordens abertas.
+  async function escolherResponsavel(servico) {
+    try {
+      const candidatos = (await repo.equipe()).filter(p => !p.provisionando && funcaoAtende(servico, p.funcao));
+      if (!candidatos.length) return null;
+      const cargas = await Promise.all(candidatos.map(p => repo.abertasDe(p.id).catch(() => Infinity)));
+      let melhor = null;
+      candidatos.forEach((p, i) => {
+        const abertas = cargas[i];
+        if (!Number.isFinite(abertas)) return;
+        if (!melhor || abertas < melhor.abertas || (abertas === melhor.abertas && String(p.nome).localeCompare(String(melhor.nome), 'pt-BR') < 0)) {
+          melhor = { id: p.id, nome: p.nome, funcao: p.funcao, abertas };
+        }
+      });
+      return melhor;
+    } catch { return null; }
+  }
+
   async function abrirOrdem(id, origemCotacao) {
     const user = auth.currentUser;
     if (!user) return;
@@ -234,11 +272,18 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           const proposta = await repo.cotacao(id);
           if (!ativa()) return;
           if (!proposta || !['orcamento', 'agendado'].includes(proposta.status)) { aviso('Cotação indisponível para aprovação.'); return; }
-          conteudo.innerHTML = form('aprovar', `<p>A aprovação cria uma ordem vinculada a esta cotação.</p>${inputPrazo(proposta.agendadoPara)}
+          const auto = await escolherResponsavel(proposta.servico);
+          if (!ativa()) return;
+          conteudo.innerHTML = form('aprovar', `<p>A aprovação cria uma ordem vinculada a esta cotação.</p>
+            <p class="text-sm ${auto ? 'text-emerald-700' : 'text-slate-600'}">${auto
+              ? `Vai automaticamente para <b>${esc(auto.nome)}</b> (${esc(auto.funcao)} · ${auto.abertas} ${auto.abertas === 1 ? 'tarefa aberta' : 'tarefas abertas'}).`
+              : 'Nenhum funcionário ativo atende este serviço automaticamente. Escolha o responsável depois de criar.'}</p>
+            ${inputPrazo(proposta.agendadoPara || prazoDaCotacao(proposta))}
             ${label('Tipo de execução', `<select class="${campo}" name="modo"><option value="servico">Serviço sem entrega física</option>
               <option value="entregas">Serviço com entregas</option></select>`)}
             ${label('Quantidade de entregas, se aplicável', `<input class="${campo}" name="meta" type="number" min="1" max="20" value="1">`)}`,
           'Confirmar aprovação e criar ordem');
+          if (auto) conteudo.querySelector('form').dataset.autoUid = auto.id;
           aviso('');
           return;
         }
@@ -365,6 +410,16 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
         if (acao === 'desvincular') origemCotacao = false;
         if (!ativa()) return;
         await ler();
+        if (acao === 'aprovar' && f.dataset.autoUid && ordem && ativa()) {
+          try {
+            await repo.executar({ id, acao: 'atribuir', operacao: crypto.randomUUID(), uid: f.dataset.autoUid, rev: ordem.rev });
+            await ler();
+            if (ativa()) aviso(`Ordem criada e enviada para ${ordem?.responsavelNome || 'o responsável'}.`);
+          } catch {
+            if (ativa()) aviso('Ordem criada. Não deu para atribuir sozinho: escolha o responsável abaixo.');
+          }
+          return;
+        }
         if (ativa()) aviso('Alteração registrada.');
       } catch (e) {
         if (ativa()) aviso(erros[e.message] || 'Não foi possível confirmar. Tente novamente com os mesmos dados.');
