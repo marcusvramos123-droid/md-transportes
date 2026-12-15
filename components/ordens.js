@@ -142,7 +142,8 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     if (encerrada(o)) return '';
     return [
       form('atribuir', label('Funcionário ativo', `<select name="uid" required class="${campo}"><option value="">Selecione</option>
-        ${equipe.filter(p => !p.provisionando && p.id !== o.responsavelUid).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>`),
+        ${equipe.filter(p => !p.provisionando && p.id !== o.responsavelUid && !/administrativ|escrit[oó]rio/i.test(String(p.funcao || '')))
+          .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>`),
       o.responsavelUid ? 'Reatribuir' : 'Atribuir'),
       form('reagendar', inputPrazo(o.prazo) +
         label('Região', `<input class="${campo}" name="regiao" maxlength="45" value="${esc(o.regiao || '')}">`), 'Salvar prazo e região'),
@@ -209,14 +210,15 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       conteudo.replaceChildren();
       aviso('A tarefa deixou de estar disponível para esta conta.');
     };
-    let ordem, limiteHistorico = 30;
+    let ordem, limiteHistorico = 30, nomes = new Map();
+    const quem = uid => uid === user.uid ? 'você' : (nomes.get(uid) || 'conta ' + String(uid || '').slice(0, 8));
 
     function renderHistorico(registros) {
       const painel = conteudo.querySelector('[data-historico-ordem]');
       if (!painel) return;
       painel.innerHTML = registros.length ? `<h3 class="mt-4 font-bold">Histórico operacional</h3>
         <ol class="mt-2 space-y-1">${registros.map(e => `<li class="text-sm">${esc(hora(e.criadoEm))} ·
-          ${esc(e.tipo)} · responsável pela ação: ${esc(e.atorUid)}${e.paraUid ? ' · novo UID: ' + esc(e.paraUid) : ''}
+          ${esc(e.tipo)} · por ${esc(quem(e.atorUid))}${e.paraUid ? ' · para ' + esc(quem(e.paraUid)) : ''}
           ${e.prazo ? ' · novo prazo: ' + esc(e.prazo) : ''}${e.nota ? ' · ' + esc(e.nota) : ''}</li>`).join('')}</ol>
         ${registros.length === limiteHistorico ? `<button type="button" data-mais-historico class="mt-2 ${classeBotao}">Mostrar eventos anteriores</button>` : ''}` : '';
     }
@@ -252,6 +254,7 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           gestor ? repo.historico(id, limiteHistorico) : []
         ]);
         if (!ativa()) return;
+        nomes = new Map(equipe.map(p => [p.id, p.nome]));
         conteudo.innerHTML = resumo(ordem, notas) + (gestor ? formsGestao(ordem, equipe) +
           '<div data-historico-ordem></div>' : formsEquipe(ordem, notas));
         if (gestor) renderHistorico(historico);
