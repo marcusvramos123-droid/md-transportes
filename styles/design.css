@@ -174,6 +174,7 @@ body { color: var(--md-ink); font-family: var(--md-body); }
   transition: opacity .55s cubic-bezier(.2,.7,.2,1) var(--atraso, 0ms), translate .65s cubic-bezier(.2,.7,.2,1) var(--atraso, 0ms); }
 .rolagem .rolagem-alvo.rolagem-in { opacity: 1; translate: none; }
 [data-rolagem-caminhao] { will-change: transform; transition: transform .12s linear; }
+[data-rolagem-bussola] { transition: transform .25s ease-out; }
 [data-rolagem-caminhao] .roda { transform-box: fill-box; transform-origin: center; transform: rotate(var(--giro, 0deg)); }
 [data-parallax], [data-parallax-some] { will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) {

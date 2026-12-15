@@ -80,10 +80,14 @@ export function instalarRolagem({ tela = null } = {}) {
         el.style.transform = `translate3d(0, ${(-p * 18).toFixed(1)}px, 0) scale(${(1 - p * 0.04).toFixed(3)})`;
       });
       document.querySelectorAll('[data-rolagem-caminhao]').forEach(el => {
-        const p = Math.min(1, y / 260);
-        el.style.transform = `translate3d(${(p * 46).toFixed(1)}%, 0, 0)`;
+        const p = Math.min(1, y / 260), dist = Number(el.dataset.rolagemCaminhao) || 60;
+        el.style.transform = `translate(${(p * dist).toFixed(1)}px, 0)`;
         el.style.setProperty('--giro', `${(y * 2.2).toFixed(0)}deg`);
       });
+      // a faixa da estrada corre debaixo do caminhão
+      document.querySelectorAll('[data-rolagem-faixa]').forEach(el => { el.style.strokeDashoffset = String(-(y * 0.9).toFixed(1)); });
+      // a rosa-dos-ventos gira como uma bússola
+      document.querySelectorAll('[data-rolagem-bussola]').forEach(el => { el.style.transform = `rotate(${(y * 0.35).toFixed(1)}deg)`; });
     });
   }
 

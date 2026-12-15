@@ -43,27 +43,42 @@ const TELAS = {
   inicio() {
     const ultima = store.get('md_historico', [])[0];
     return `
-    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-24 text-navy-900">
-      <div class="flex items-center justify-between pt-1">
+    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-36 text-navy-900">
+      <div class="relative z-10 flex items-center justify-between pt-1">
         <div class="flex items-center gap-3"><img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="48" style="height:48px;width:auto" class="h-12 w-auto"></div>
         <button id="btnInstalar" class="hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-amber-600 shadow-sm"><i data-lucide="download" class="h-4 w-4"></i>Instalar</button>
       </div>
-      <div data-parallax-some="240">
+      <svg viewBox="-50 -50 100 100" class="pointer-events-none absolute right-4 top-[4.75rem] h-16 w-16" aria-hidden="true" data-rolagem-bussola>
+        <circle r="46" fill="#fff" fill-opacity=".55" stroke="#1f74c0" stroke-opacity=".25" stroke-width="1.5"/>
+        <circle r="38" fill="none" stroke="#1f74c0" stroke-opacity=".18" stroke-dasharray="2 4"/>
+        <g fill="#55b0e3" opacity=".55"><path d="M0-26 5-5 26 0 5 5 0 26-5 5-26 0-5-5Z" transform="rotate(45)"/></g>
+        <path d="M0-40 7-7 40 0 7 7 0 40-7 7-40 0-7-7Z" fill="#1f74c0"/>
+        <path d="M0-40 7-7 0 0-7-7Z" fill="#e41e2c"/>
+        <circle r="3.5" fill="#fff"/>
+      </svg>
+      <div class="relative pr-20" data-parallax-some="240">
         <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
         <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
       </div>
-      <svg viewBox="0 0 320 120" class="pointer-events-none absolute -bottom-1 right-0 w-[78%] opacity-95" aria-hidden="true" data-rolagem-caminhao>
-        <rect x="0" y="96" width="320" height="24" fill="#c3cfdb"/>
-        <g fill="#1f74c0" opacity=".7"><rect x="10" y="108" width="34" height="4" rx="2"/><rect x="80" y="108" width="34" height="4" rx="2"/><rect x="150" y="108" width="34" height="4" rx="2"/><rect x="220" y="108" width="34" height="4" rx="2"/></g>
-        <rect x="70" y="30" width="160" height="66" rx="6" fill="#fff" stroke="#d3dbe5" stroke-width="1.5"/>
-        <image href="icons/logo-md.png" x="76" y="44" width="148" height="46"/>
-        <path d="M230 46 H266 L292 76 V96 H230Z" fill="#1f74c0"/><path d="M238 54 H262 L280 76 H238Z" fill="#0c1016" opacity=".85"/>
-        <g class="roda"><circle cx="105" cy="98" r="14" fill="#05070a"/><circle cx="105" cy="98" r="6" fill="#c7cfdd"/><path d="M105 86v24M93 98h24" stroke="#c7cfdd" stroke-width="2"/></g>
-        <g class="roda"><circle cx="265" cy="98" r="14" fill="#05070a"/><circle cx="265" cy="98" r="6" fill="#c7cfdd"/><path d="M265 86v24M253 98h24" stroke="#c7cfdd" stroke-width="2"/></g>
+      <svg viewBox="0 0 360 132" preserveAspectRatio="xMidYMax slice" class="pointer-events-none absolute inset-x-0 bottom-0 h-[8.5rem] w-full" aria-hidden="true">
+        <path d="M0 80 q14-12 28-2 q10-14 26-4 q12-10 24 0 q16-15 32-3 q10-9 22 1 q14-13 30-2 q12-11 26 0 q10-10 24 1 q14-12 30-3 q12-9 24 1 q14-12 30-1 q10-8 22 2 q12-9 22-1 V92 H0Z" fill="#cfe4f4"/>
+        <path d="M0 90 H180 Q196 88 206 92 T240 94 H360 V100 H0Z" fill="#d8c39b" opacity=".75"/>
+        <path d="M0 90 H170 Q188 92 200 95 T236 98 L0 98Z" fill="#4a4740" opacity=".45"/>
+        <rect x="0" y="100" width="360" height="32" fill="#c3cfdb"/>
+        <rect x="0" y="100" width="360" height="2" fill="#aebccb"/>
+        <line x1="-40" y1="118" x2="400" y2="118" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="20 16" opacity=".9" data-rolagem-faixa/>
+        <g data-rolagem-caminhao="56">
+          <rect x="70" y="40" width="160" height="66" rx="6" fill="#fff" stroke="#d3dbe5" stroke-width="1.5"/>
+          <image href="icons/logo-md.png" x="76" y="54" width="148" height="46"/>
+          <path d="M230 56 H266 L292 86 V106 H230Z" fill="#1f74c0"/><path d="M238 64 H262 L280 86 H238Z" fill="#0c1016" opacity=".85"/>
+          <rect x="286" y="96" width="8" height="4" rx="1" fill="#ffd25a"/>
+          <g class="roda"><circle cx="105" cy="108" r="14" fill="#05070a"/><circle cx="105" cy="108" r="6" fill="#c7cfdd"/><path d="M105 96v24M93 108h24" stroke="#c7cfdd" stroke-width="2"/></g>
+          <g class="roda"><circle cx="265" cy="108" r="14" fill="#05070a"/><circle cx="265" cy="108" r="6" fill="#c7cfdd"/><path d="M265 96v24M253 108h24" stroke="#c7cfdd" stroke-width="2"/></g>
+        </g>
       </svg>
     </section>
 
-    <section class="relative -mt-14 px-4">
+    <section class="relative -mt-6 px-4">
       <div class="grid grid-cols-2 gap-3">
         ${SERVICOS.map(tileServico).join('')}
         <a href="#contato" class="press flex flex-col items-center justify-center gap-2 rounded-2xl bg-amber-500 p-4 text-center text-white">
