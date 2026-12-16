@@ -104,7 +104,7 @@ test('Valida datas impossíveis, limite de notas e campos externos sem gravar', 
   const base = { modo: 'entregas', meta: 2, prazo };
   for (const dados of [
     { ...base, prazo: '2030-02-30T09:30' }, { ...base, meta: 21 }, { ...base, meta: 0 },
-    { ...base, uid: 'sem-autoridade' }
+    { ...base, uid: 'uid com espaço' }, { ...base, responsavel: 'campo-externo' }
   ]) {
     await assert.rejects(operarOrdem(null, ator, comando('aprovar', 'fixture', dados)), { status: 400 });
   }

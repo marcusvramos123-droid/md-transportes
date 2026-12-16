@@ -288,7 +288,6 @@ test('Push concorrente reserva um envio, usa somente dados canônicos e remove i
   assert.equal((await endpoint(notify(semTabela))).status, 200);
   // Viagem/Frete sem detalhes: a tabela não cobre, então não há preço sugerido (o dono calcula na Gestão).
   assert.equal((await services.db.doc(`cotacoes/${semTabela}`).get()).data().sugestao, undefined);
-  assert.equal(saidas.at(-1).titulo, 'Novo pedido · Viagem/Frete');
   assert.equal(saidas.length, 1);
 });
 

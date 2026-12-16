@@ -2,7 +2,7 @@ import { instalarAutomacao, botoesAutomacao, botaoEstimativa } from '../componen
 import { instalarOrdens, botaoOrdem, botaoOrdens } from '../components/ordens.js';
 import { CAMPOS_CONFIG as CAMPOS, CONFIG_PADRAO, repositorioConfiguracao } from '../services/configuracao.js';
 import { CATALOGO, SERVICOS_PADRAO as SVC_PADRAO, iconeDoServico as iconeServico } from '../services/catalogo.js';
-import { protocoloDaCotacao as protocolo, somenteDigitos as soNum, diaOperacional as diaHoje, doisDigitos as zz, fmtCnpj } from '../utils/format.js';
+import { protocoloDaCotacao as protocolo, somenteDigitos as soNum, diaOperacional as diaHoje, doisDigitos as zz, fmtCnpj, fusoOperacional } from '../utils/format.js';
 import { notificacoesDaGestao } from '../services/notificacoes.js';
 import { repositorioEquipe, usuarioEquipe } from '../services/equipe.js';
 import { iniciarFirebase, firebaseConfigurado } from '../services/firebase.js';
@@ -187,12 +187,12 @@ if (!firebaseConfigurado()) {
       const pega = async nome => (await getDocs(collection(db, nome))).docs.map(d =>
         dadosExportados(d.id, d.data(), fotos));
       const dados = { geradoEm: new Date().toISOString(), sistema: 'MD Transportes', fotosIncluidas: !!fotos };
-      for (const c of ['cotacoes', 'equipe', 'ponto', 'entregas', 'config']) dados[c] = await pega(c);
+      for (const c of ['cotacoes', 'ordens', 'equipe', 'ponto', 'entregas', 'config']) dados[c] = await pega(c);
       const blob = new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = `backup-MD-${new Date().toISOString().slice(0, 10)}${fotos ? '-com-fotos' : ''}.json`; a.click();
       store.set('md_backup', Date.now());
-      msg.textContent = `✓ Backup baixado: ${dados.cotacoes.length} pedidos, ${dados.ponto.length} pontos, ${dados.entregas.length} entregas.`;
+      msg.textContent = `✓ Backup baixado: ${dados.cotacoes.length} pedidos, ${dados.ordens.length} ordens, ${dados.ponto.length} pontos, ${dados.entregas.length} entregas.`;
     } catch (e) { msg.textContent = 'Não foi possível: ' + (e.code || e.message); }
   }
   // Lembrete semanal de backup
@@ -263,8 +263,8 @@ if (!firebaseConfigurado()) {
     <section class="bg-gradient-to-b from-sky-100 to-mist px-4 pb-2 pt-5">
       <p class="text-sm font-semibold text-slate-500">${saud}!</p>
       <h1 class="font-display text-[1.6rem] font-bold leading-tight">${titulo}</h1>
-      ${!alertasLigados() ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
-        <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">Ativar alerta de novo pedido</span><span class="block text-sm text-white">Som, vibração e aviso na tela</span></span></button>` : ''}
+      ${(!alertasLigados() || !store.get('md_push', false)) && !('Notification' in window && Notification.permission === 'denied') ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
+        <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">${alertasLigados() ? 'Receber avisos com o app fechado' : 'Ativar avisos no celular'}</span><span class="block text-sm text-white">Pedido novo e preço para confirmar, mesmo com o app fechado</span></span></button>` : ''}
     </section>
 
     ${atencao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-md-red/40">
@@ -495,10 +495,11 @@ if (!firebaseConfigurado()) {
     return `
     <section class="space-y-4 p-4">
       <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        <p class="font-bold">Alertas de novo pedido</p>
+        <p class="font-bold">Avisos no celular</p>
+        <p class="mt-1 text-sm text-slate-600">Pedido novo e preço sugerido para você confirmar.</p>
         <p class="mt-1 text-sm text-slate-600">${alertasLigados() ? (store.get('md_push', false) ? 'Ligados: o aviso chega neste celular mesmo com o app fechado.' : 'Ligados com o app aberto. Para receber com o app fechado, permita as notificações (no iPhone, o app precisa estar instalado na tela inicial).') : 'Desligados.'}${perm === 'granted' ? ' Notificações do celular permitidas.' : perm === 'denied' ? ' As notificações estão bloqueadas nas configurações do celular.' : ''}</p>
         <div class="mt-3 flex gap-2">
-          ${alertasLigados() || store.get('md_push_endpoint', '') ? `<button id="testarAlerta" class="min-h-[44px] rounded-xl bg-sky-100 px-4 text-sm font-semibold text-amber-600">Testar som</button><button id="desligarAlertas" class="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-500 ring-1 ring-slate-300">Desligar</button>`
+          ${alertasLigados() || store.get('md_push_endpoint', '') ? `${alertasLigados() && !store.get('md_push', false) && perm !== 'denied' ? '<button id="btnLigarAlertas" class="min-h-[44px] rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Receber com o app fechado</button>' : ''}<button id="testarAlerta" class="min-h-[44px] rounded-xl bg-sky-100 px-4 text-sm font-semibold text-amber-600">Testar som</button><button id="desligarAlertas" class="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-500 ring-1 ring-slate-300">Desligar</button>`
             : `<button id="btnLigarAlertas" class="min-h-[44px] rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Ativar alertas</button>`}
         </div>
       </div>
@@ -539,7 +540,7 @@ if (!firebaseConfigurado()) {
 
   /* ---------------- navegação ---------------- */
   /* =================== EQUIPE: ponto, entregas e pessoas =================== */
-  const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
+  const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? d.toLocaleTimeString('pt-BR', { timeZone: fusoOperacional, hour: '2-digit', minute: '2-digit' }) : '—'; };
   const ms = t => t?.toMillis ? t.toMillis() : Date.now();
   const mapa = x => x.lat ? `<a href="/simular/mapa?q=${Number(x.lat)},${Number(x.lng)}" target="_blank" rel="noopener" class="font-semibold text-amber-600 underline">ver no mapa</a>` : '<span class="text-slate-400">sem localização</span>';
   const diaRelativo = n => { const d = new Date(diaHoje() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -547,8 +548,11 @@ if (!firebaseConfigurado()) {
   function ouvirEquipe() {
     if (eqDiaOuvido === eqDia) return;
     eqDiaOuvido = eqDia; eqParadas.forEach(f => f()); eqParadas = [];
+    // Não redesenha enquanto o dono preenche cadastro ou senha (o ponto de alguém chegando apagaria os campos).
+    const digitando = () => !!document.activeElement?.closest?.('#formPessoa,#formSenha') ||
+      ['pNome', 'pUsuario', 'pSenha', 'pNovaSenha'].some(id => $(id)?.value);
     const re = () => {
-      if (location.hash.startsWith('#equipe') && !(cadastrando && location.hash === '#equipe-pessoas')) rota(true);
+      if (location.hash.startsWith('#equipe') && !(cadastrando && location.hash === '#equipe-pessoas') && !digitando()) rota(true);
     };
     eqParadas.push(onSnapshot(query(collection(db, 'ponto'), where('dia', '==', eqDia), limit(400)), s => { eqPontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)); re(); }, e => console.warn(e)));
     eqParadas.push(onSnapshot(query(collection(db, 'entregas'), orderBy('coletadaEm', 'desc'), limit(80)), s => { eqEntregas = s.docs.map(d => ({ id: d.id, ...d.data() })); re(); }, e => console.warn(e)));
@@ -721,7 +725,10 @@ if (!firebaseConfigurado()) {
     mensagem.textContent = 'Salvando…';
     try {
       const r = await apiAdministrativa(auth.currentUser, '/api/equipe-senha', 'POST', { uid, senha });
-      if (!r.ok) throw new Error(r.status === 400 ? 'A senha precisa ter de 6 a 40 caracteres.' : 'Tente novamente.');
+      if (!r.ok) throw new Error(r.status === 400 ? 'A senha precisa ter de 6 a 40 caracteres.'
+        : r.status === 404 ? 'Cadastro não encontrado ou ainda sendo criado. Atualize a página.'
+          : r.status === 409 ? 'Esta conta não é de funcionário (ex.: administrador). Troque a senha pelo "Esqueci minha senha".'
+            : 'Não foi possível salvar agora. Tente novamente.');
       eqSenhaUid = null;
       eqMsg = `✓ Senha de ${pessoa?.nome || 'funcionário'} trocada. Usuário: ${pessoa?.usuario || ''}`;
       rota(true);
