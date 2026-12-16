@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { CATALOGO } from '../../services/catalogo.js';
 import { calcularEstimativa, CAMPOS_TARIFA, decimalInteiro, LIMITE_CENTAVOS } from '../../utils/orcamento.js';
+import { calcularTabelaMD, TABELA_MD_PADRAO, validarTabelaMD } from '../../utils/tarifario-md.js';
 import { chaveOrdemValida } from './_ordens.mjs';
 import { corpoJson, handler, HttpError, metodo, resposta, servicos, validarOrigem, verificarDono } from './_comum.mjs';
 
@@ -18,6 +19,24 @@ async function executar(db, uid, b) {
   const atual = db.doc('_tarifas/atual');
   if (b.acao === 'ler') return { tabela: (await atual.get()).data() || { versao: 0, servicos: {} } };
 
+  // Tarifário da MD (por peso, veículo e adicionais). Sem versão salva, vale a planilha do Manoel.
+  const md = db.doc('_tarifas/md');
+  const tabelaMD = dados => dados?.tabela ? dados : { versao: 0, tabela: TABELA_MD_PADRAO };
+  if (b.acao === 'ler-md') return tabelaMD((await md.get()).data());
+  if (b.acao === 'configurar-md') {
+    if (!Number.isSafeInteger(b.versao) || b.versao < 0) erro('configuracao');
+    try { validarTabelaMD(b.tabela); } catch { erro('configuracao'); }
+    return db.runTransaction(async tx => {
+      const antes = tabelaMD((await tx.get(md)).data());
+      if (antes.versao !== b.versao) erro('tarifa-desatualizada', 409);
+      const versao = antes.versao + 1;
+      const registro = { versao, tabela: b.tabela, editadoPor: uid, criadoEm: agora() };
+      tx.create(db.doc(`_tarifaVersoesMD/${versao}`), registro);
+      tx.set(md, registro);
+      return { versao };
+    });
+  }
+
   if (b.acao === 'configurar') {
     if (!permitidos.has(b.servico) || !Number.isSafeInteger(b.versao) || b.versao < 0) erro('configuracao');
     const tarifa = Object.fromEntries(CAMPOS_TARIFA.map(k => [k, converter(b.tarifa?.[k])]));
@@ -31,17 +50,39 @@ async function executar(db, uid, b) {
       return { versao };
     });
   }
-  if (!['estimar', 'aprovar', 'historico'].includes(b.acao) || !chaveOrdemValida(b.cotacao)) erro('cotacao');
+  if (!['estimar', 'estimar-md', 'aprovar', 'historico'].includes(b.acao) || !chaveOrdemValida(b.cotacao)) erro('cotacao');
   const cotacao = db.doc(`cotacoes/${b.cotacao}`);
   const estimativas = cotacao.collection('estimativas');
   if (b.acao === 'historico') {
     const proposta = await cotacao.get();
     if (!proposta.exists) erro('cotacao', 404);
     const snap = await estimativas.orderBy('criadaEm', 'desc').limit(20).get();
-    return { vigente: proposta.data().estimativaAprovada || null, registros: snap.docs.map(d => ({ id: d.id, ...d.data() })) };
+    const p = proposta.data();
+    return { vigente: p.estimativaAprovada || null, registros: snap.docs.map(d => ({ id: d.id, ...d.data() })),
+      proposta: { servico: p.servico, detalhes: p.detalhes || {} } };
   }
   if (!idValido(b.estimativa)) erro('estimativa');
   const ref = estimativas.doc(b.estimativa);
+  if (b.acao === 'estimar-md') {
+    return db.runTransaction(async tx => {
+      const [proposta, config, anterior] = await tx.getAll(cotacao, md, ref);
+      if (!proposta.exists) erro('cotacao', 404);
+      if (anterior.exists) return { id: anterior.id, ...anterior.data(), repetida: true };
+      const { versao, tabela } = tabelaMD(config.data());
+      const d = b.dados || {};
+      const dados = {
+        modalidade: String(d.modalidade || ''), peso: String(d.peso ?? '0'), veiculo: String(d.veiculo || ''),
+        horasExtras: Number(d.horasExtras || 0), ajudantes: Number(d.ajudantes || 0),
+        fimDeSemana: d.fimDeSemana === true, mercado: d.mercado === true, rastreado: d.rastreado === true, cargaDescarga: d.cargaDescarga === true
+      };
+      let composicao;
+      try { composicao = { ...calcularTabelaMD(tabela, dados), dados }; }
+      catch { erro('medidas-ou-total'); }
+      const estimativa = { modelo: 'md', servico: proposta.data().servico, versao, composicao, estado: 'estimada', criadaPor: uid, criadaEm: agora() };
+      tx.create(ref, estimativa);
+      return { id: ref.id, ...estimativa };
+    });
+  }
   if (b.acao === 'estimar') {
     return db.runTransaction(async tx => {
       const [proposta, config, anterior] = await tx.getAll(cotacao, atual, ref);

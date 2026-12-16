@@ -1,6 +1,5 @@
 import { apiAdministrativa } from '../operacao.js';
-import { CATALOGO } from '../services/catalogo.js';
-import { CAMPOS_MEDIDA, CAMPOS_TARIFA } from '../utils/orcamento.js';
+import { calcularTabelaMD, MODALIDADES_MD, sugestaoDaCotacao, VEICULOS_MD } from '../utils/tarifario-md.js';
 import { escaparHTML as esc } from '../utils/dom.js';
 import { diaOperacional, protocoloDoId } from '../utils/format.js';
 
@@ -17,7 +16,7 @@ const campo = (rotulo, html) => `<label class="block text-sm font-semibold">${ro
 const caixa = 'mt-3 space-y-2 rounded-xl bg-mist p-3';
 const criarBotao = (tipo, rotulo) => `<button type="button" data-automacao="${tipo}" class="${botao}">${rotulo}</button>`;
 export const botoesAutomacao = ['tarifas', 'rotas', 'pendencias'].map((tipo, i) =>
-  criarBotao(tipo, ['Tarifas de estimativa', 'Organizar rotas', 'Pendências'][i])).join(' ');
+  criarBotao(tipo, ['Tabela de preços', 'Organizar rotas', 'Pendências'][i])).join(' ');
 export function botaoEstimativa(c) {
   return !c.ordemId && ['nova', 'orcamento'].includes(c.status)
     ? `<button type="button" data-automacao="estimativa" data-cotacao="${esc(c.id)}" class="${botao}">Calcular orçamento</button>` : '';
@@ -70,93 +69,162 @@ export function instalarAutomacao(cliente, equipeAtiva) {
     tela.aviso(erros[erro.message] || 'Não foi possível concluir. Confira os dados e tente novamente.');
   }
 
+  // ---------- Tarifário da MD: tabela editável e calculadora ----------
+  const reais = c => (c / 100).toFixed(2).replace('.', ',');
+  const paraCentavos = v => {
+    const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) throw new Error('valor');
+    return Math.round(Number(t) * 100);
+  };
+  const paraInteiro = v => { const n = Number(String(v).trim()); if (!Number.isInteger(n) || n < 0) throw new Error('valor'); return n; };
+  // [caminho, rótulo, tipo] — tipo: r = reais, n = número inteiro, p = percentual
+  const CAMPOS_TABELA = [
+    ['Distribuição (por peso)', [
+      ['distribuicao.minimo', 'Taxa mínima (R$)', 'r'], ['distribuicao.franquiaKg', 'Mínimo cobre até (kg)', 'n'],
+      ['distribuicao.excedenteKg', 'Excedente por kg (R$)', 'r'], ['distribuicao.fimDeSemana', 'Sáb/Dom/Feriado (+%)', 'p'],
+      ['distribuicao.horaExtra', 'Hora extra (R$/h)', 'r'], ['distribuicao.mercado', 'Entrega em mercado – TDE (R$)', 'r']]],
+    ['Movimentação de container', [
+      ['container.minimo', 'Taxa mínima (R$)', 'r'], ['container.fimDeSemana', 'Sáb/Dom/Feriado (+%)', 'p'],
+      ['container.horaExtra', 'Hora extra (R$/h)', 'r'], ['container.mercado', 'Entrega em mercado – TDE (R$)', 'r'],
+      ['container.cargaDescarga', 'Carga e descarga (R$)', 'r']]],
+    ['Carro dedicado', [
+      ['dedicado.horasIncluidas', 'Horas incluídas', 'n'], ['dedicado.rastreado', 'Veículo rastreado (+%)', 'p'],
+      ['dedicado.ajudanteExtra', 'Ajudante extra (R$)', 'r'],
+      ...VEICULOS_MD.flatMap(([id, nome]) => [
+        [`dedicado.veiculos.${id}.servico`, `${nome}: serviço (R$)`, 'r'], [`dedicado.veiculos.${id}.horaExtra`, `${nome}: hora extra (R$)`, 'r'],
+        [`dedicado.veiculos.${id}.mercado`, `${nome}: em mercado (R$)`, 'r'], [`dedicado.veiculos.${id}.fimDeSemana`, `${nome}: sáb/dom/feriado (R$)`, 'r']])]],
+    ['Mão de obra', [['maoDeObra.ajudante', 'Ajudante (R$ por pessoa)', 'r']]]
+  ];
+  const pegar = (o, c) => c.split('.').reduce((x, k) => x?.[k], o);
+  const definir = (o, c, v) => { const ks = c.split('.'), u = ks.pop(); ks.reduce((x, k) => (x[k] ??= {}), o)[u] = v; };
+
   async function tarifas() {
-    const tela = abrir('Tarifas para estimativas');
+    const tela = abrir('Tabela de preços da MD');
     try {
-      let { tabela } = await pedir('/api/orcamentos', { acao: 'ler' });
-      tela.aviso(tabela.versao ? `Tabela vigente v${tabela.versao}.` : 'Cadastre valores aprovados pela empresa. Nenhuma tarifa inicial foi definida.');
-      tela.corpo.innerHTML = `<form class="${caixa}">
-        ${campo('Serviço', `<select class="${input}" name="servico">${CATALOGO.map(s => `<option>${esc(s.opt)}</option>`).join('')}</select>`)}
-        <div class="grid gap-2 sm:grid-cols-2">${CAMPOS_TARIFA.map(k => campo(etiquetas[k] + ' (R$)', `<input class="${input}" name="${k}" inputmode="decimal" required>`)).join('')}</div>
-        <button class="${botao}">Salvar nova versão</button></form>`;
-      const f = tela.corpo.querySelector('form'), servico = f.elements.servico;
-      function preencher() {
-        const registro = tabela.servicos[servico.value];
-        for (const k of CAMPOS_TARIFA) f.elements[k].value = registro ? (registro[k] / 100).toFixed(2) : '';
-      }
-      preencher();
-      servico.addEventListener('change', preencher);
-      f.addEventListener('submit', async ev => {
+      let { versao, tabela } = await pedir('/api/orcamentos', { acao: 'ler-md' });
+      const desenhar = () => {
+        tela.aviso(versao ? `Tabela vigente: versão ${versao}.` : 'Valores da planilha do Manoel (16/12/2026). Ajuste e salve se algo mudar.');
+        tela.corpo.innerHTML = `<form class="space-y-3">${CAMPOS_TABELA.map(([titulo, campos]) => `<fieldset class="${caixa}">
+          <legend class="font-bold">${titulo}</legend><div class="grid gap-2 sm:grid-cols-2">
+          ${campos.map(([c, rotulo, tipo]) => campo(esc(rotulo), `<input class="${input}" name="${c}" data-tipo="${tipo}" inputmode="${tipo === 'r' ? 'decimal' : 'numeric'}" required
+            value="${tipo === 'r' ? reais(pegar(tabela, c)) : pegar(tabela, c)}">`)).join('')}</div></fieldset>`).join('')}
+          <button class="${botao}">Salvar nova versão</button></form>`;
+      };
+      desenhar();
+      tela.corpo.addEventListener('submit', async ev => {
         ev.preventDefault();
-        const btn = f.querySelector('button');
-        btn.disabled = true;
-        const tarifa = Object.fromEntries(CAMPOS_TARIFA.map(k => [k, f.elements[k].value]));
+        const f = ev.target, btn = f.querySelector('button');
+        const nova = JSON.parse(JSON.stringify(tabela));
         try {
-          await pedir('/api/orcamentos', { acao: 'configurar', servico: servico.value, tarifa, versao: tabela.versao });
-          ({ tabela } = await pedir('/api/orcamentos', { acao: 'ler' }));
-          preencher();
-          tela.aviso(`Versão ${tabela.versao} salva.`);
-        } catch (e) { falha(tela, e); }
-        finally { btn.disabled = false; }
+          for (const el of f.querySelectorAll('input[data-tipo]')) definir(nova, el.name, el.dataset.tipo === 'r' ? paraCentavos(el.value) : paraInteiro(el.value));
+        } catch { tela.aviso('Confira os valores: use números, com vírgula para os centavos.'); return; }
+        btn.disabled = true;
+        try {
+          await pedir('/api/orcamentos', { acao: 'configurar-md', tabela: nova, versao });
+          ({ versao, tabela } = await pedir('/api/orcamentos', { acao: 'ler-md' }));
+          desenhar();
+          tela.aviso(`Versão ${versao} salva. Os próximos orçamentos usam estes valores.`);
+        } catch (e) { falha(tela, e); btn.disabled = false; }
       });
     } catch (e) { falha(tela, e); }
   }
 
   async function estimar(cotacao) {
-    const tela = abrir('Estimativa e revisão');
-    let vigente = null, atual;
-    tela.corpo.innerHTML = `<form data-calculo class="${caixa}">
-      <div class="grid gap-2 sm:grid-cols-2">${CAMPOS_MEDIDA.map(k => campo(etiquetas[k], `<input class="${input}" name="${k}" inputmode="decimal" required value="0">`)).join('')}</div>
-      <label class="block text-sm"><input name="taxas" type="checkbox"> Aplicar taxas configuradas</label>
-      <button class="${botao}">Gerar estimativa</button>
-    </form><div data-resultado></div><div data-historico class="mt-4"></div>`;
+    const tela = abrir('Orçamento sugerido');
+    let vigente = null, atual, tabela;
     function mostrar(e) {
       atual = e;
-      const { composicao: c } = e;
+      const c = e.composicao;
+      const linhas = e.modelo === 'md'
+        ? c.linhas.map(l => `<p class="flex justify-between gap-2 text-sm"><span>${esc(l.rotulo)}</span><b>${money(l.valor)}</b></p>`).join('')
+        : Object.entries(c.parcelas).map(([k, v]) => `<p class="text-sm">${etiquetas[k]}: ${money(v)}</p>`).join('') +
+          `<p class="text-sm">Complemento do mínimo: ${money(c.complementoMinimo)}</p>`;
       tela.corpo.querySelector('[data-resultado]').innerHTML = `<section class="${caixa}">
-        <h3 class="font-bold">Tabela v${e.versao} · ${money(c.total)}</h3>
-        ${Object.entries(c.parcelas).map(([k, v]) => `<p class="text-sm">${etiquetas[k]}: ${money(v)}</p>`).join('')}
-        <p class="text-sm">Complemento do mínimo: ${money(c.complementoMinimo)}</p>
-        ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}</p>`
+        <h3 class="font-bold">Estimativa registrada · ${money(c.total)}</h3>${linhas}
+        ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}. Use em "Enviar orçamento no WhatsApp".</p>`
         : `<form data-aprovar class="space-y-2">
-          ${campo('Valor manual (opcional, R$)', `<input name="valorManual" class="${input}" inputmode="decimal">`)}
-          ${campo('Justificativa do ajuste', `<textarea name="motivo" class="${input}" maxlength="500"></textarea>`)}
-          <button class="${botao}">Aprovar valor</button></form>`}
+          ${campo('Ajustar valor (opcional, R$)', `<input name="valorManual" class="${input}" inputmode="decimal" placeholder="${reais(c.total)}">`)}
+          ${campo('Motivo do ajuste', `<textarea name="motivo" class="${input}" maxlength="500" placeholder="Obrigatório só se mudar o valor"></textarea>`)}
+          <button class="${botao}">Aprovar ${money(c.total)}</button></form>`}
       </section>`;
     }
     async function historico() {
       const info = await pedir('/api/orcamentos', { acao: 'historico', cotacao });
       vigente = info.vigente;
-      const historico = tela.corpo.querySelector('[data-historico]');
-      historico.innerHTML = info.registros.length ? `<p class="font-bold">Últimas estimativas</p>
+      const h = tela.corpo.querySelector('[data-historico]');
+      h.innerHTML = info.registros.length ? `<p class="font-bold">Estimativas deste pedido</p>
       ${info.registros.map(e => `<button type="button" class="min-h-[44px] px-2 text-sm font-semibold text-amber-600" data-revisar="${esc(e.id)}">
-        v${e.versao} · ${money(e.totalAprovado ?? e.composicao.total)} · ${esc(e.estado)}</button>`).join('')}` : '<p class="text-sm">Ainda não há estimativas.</p>';
-      historico.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => mostrar(info.registros.find(e => e.id === btn.dataset.revisar));
-      });
+        ${money(e.totalAprovado ?? e.composicao.total)} · ${e.estado === 'aprovada' ? 'aprovada' : 'para revisar'}</button>`).join('')}` : '';
+      h.querySelectorAll('button').forEach(btn => { btn.onclick = () => mostrar(info.registros.find(e => e.id === btn.dataset.revisar)); });
+      return info;
     }
+    function dadosDoForm(f) {
+      return {
+        modalidade: f.elements.modalidade.value, peso: f.elements.peso.value || '0', veiculo: f.elements.veiculo.value,
+        horasExtras: Number(f.elements.horasExtras.value || 0), ajudantes: Number(f.elements.ajudantes.value || 0),
+        fimDeSemana: f.elements.fimDeSemana.checked, mercado: f.elements.mercado.checked,
+        rastreado: f.elements.rastreado.checked, cargaDescarga: f.elements.cargaDescarga.checked
+      };
+    }
+    function atualizar(f) {
+      const m = f.elements.modalidade.value;
+      const mostra = { peso: m === 'distribuicao', veiculo: m === 'dedicado', horasExtras: m !== 'maoDeObra',
+        ajudantes: m === 'dedicado' || m === 'maoDeObra', fimDeSemana: m !== 'maoDeObra', mercado: m !== 'maoDeObra',
+        rastreado: m === 'dedicado', cargaDescarga: m === 'container' };
+      for (const [k, v] of Object.entries(mostra)) f.querySelector(`[data-campo="${k}"]`).hidden = !v;
+      f.querySelector('[data-ajudantes-rotulo]').textContent = m === 'maoDeObra' ? 'Quantidade de ajudantes' : 'Ajudantes extras (além do incluso)';
+      const previa = f.querySelector('[data-previa]');
+      try {
+        const r = calcularTabelaMD(tabela, dadosDoForm(f));
+        previa.innerHTML = `<p class="text-sm text-slate-600">Sugestão pela tabela da MD</p><p class="font-display text-3xl font-bold">${money(r.total)}</p>
+          ${r.linhas.map(l => `<p class="flex justify-between gap-2 text-sm"><span>${esc(l.rotulo)}</span><span>${money(l.valor)}</span></p>`).join('')}`;
+      } catch { previa.innerHTML = '<p class="text-sm text-slate-600">Preencha os dados para ver a sugestão.</p>'; }
+    }
+    try {
+      const [info, md] = await Promise.all([pedir('/api/orcamentos', { acao: 'historico', cotacao }), pedir('/api/orcamentos', { acao: 'ler-md' })]);
+      tabela = md.tabela;
+      const s = sugestaoDaCotacao(info.proposta);
+      const chk = (nome, rotulo, ligado) => `<label class="flex items-center gap-2 text-sm" data-campo="${nome}"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}> ${rotulo}</label>`;
+      tela.corpo.innerHTML = `<form data-calculo class="${caixa}">
+        ${campo('Tipo de serviço', `<select class="${input}" name="modalidade">${MODALIDADES_MD.map(([v, t]) => `<option value="${v}" ${v === s.modalidade ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div data-campo="peso">${campo('Peso (kg)', `<input class="${input}" name="peso" inputmode="decimal" value="${esc(s.peso)}">`)}</div>
+          <div data-campo="veiculo">${campo('Veículo', `<select class="${input}" name="veiculo">${VEICULOS_MD.map(([v, t]) => `<option value="${v}" ${v === s.veiculo ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
+          <div data-campo="horasExtras">${campo('Horas extras', `<input class="${input}" name="horasExtras" type="number" min="0" max="48" value="${s.horasExtras}">`)}</div>
+          <div data-campo="ajudantes"><label class="block text-sm font-semibold"><span data-ajudantes-rotulo></span><input class="${input}" name="ajudantes" type="number" min="0" max="200" value="${s.ajudantes}"></label></div>
+        </div>
+        ${chk('fimDeSemana', 'Sábado, domingo ou feriado', s.fimDeSemana)}
+        ${chk('mercado', 'Entrega em mercado', s.mercado)}
+        ${chk('rastreado', 'Veículo rastreado', s.rastreado)}
+        ${chk('cargaDescarga', 'Com carga e descarga', s.cargaDescarga)}
+        <div data-previa class="rounded-xl bg-white p-3 ring-1 ring-slate-200"></div>
+        <button class="${botao}">Registrar este orçamento</button>
+      </form><div data-resultado></div><div data-historico class="mt-4"></div>`;
+      const f = tela.corpo.querySelector('form');
+      f.addEventListener('input', () => atualizar(f));
+      f.addEventListener('change', () => atualizar(f));
+      atualizar(f);
+      await historico();
+      tela.aviso('Os campos já vêm do pedido do cliente. Confira, ajuste e registre.');
+    } catch (e) { falha(tela, e); }
     tela.el.addEventListener('submit', async ev => {
       ev.preventDefault();
       const f = ev.target, btn = f.querySelector('button');
       btn.disabled = true;
       try {
-        const valores = Object.fromEntries(new FormData(f));
         if (Object.hasOwn(f.dataset, 'calculo')) {
-          const dados = Object.fromEntries(CAMPOS_MEDIDA.map(k => [k, valores[k]]));
-          dados.aplicarTaxas = f.elements.taxas.checked;
-          mostrar(await pedir('/api/orcamentos', { acao: 'estimar', cotacao, estimativa: crypto.randomUUID(), dados }));
-          tela.aviso('Estimativa registrada para revisão.');
+          mostrar(await pedir('/api/orcamentos', { acao: 'estimar-md', cotacao, estimativa: crypto.randomUUID(), dados: dadosDoForm(f) }));
+          tela.aviso('Orçamento registrado. Confira e aprove abaixo.');
         } else if (atual) {
+          const valores = Object.fromEntries(new FormData(f));
           const r = await pedir('/api/orcamentos', { acao: 'aprovar', cotacao, vigente, estimativa: atual.id, ...valores });
           mostrar({ ...atual, estado: 'aprovada', totalAprovado: r.total });
-          tela.aviso('Valor aprovado. O envio ao cliente permanece manual.');
+          tela.aviso('Valor aprovado e salvo no pedido. Agora é só enviar o orçamento pelo WhatsApp.');
         }
         await historico();
       } catch (e) { falha(tela, e); }
       finally { btn.disabled = false; }
     });
-    try { await historico(); tela.aviso('Confira as medidas e aprove o valor após revisar a composição.'); }
-    catch (e) { falha(tela, e); }
   }
 
   async function rotas() {

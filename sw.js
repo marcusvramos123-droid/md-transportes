@@ -1,6 +1,6 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-dev-v35';
+const VERSAO = 'md-app-dev-v36';
 const ARQUIVOS = [
   'app.html', 'gestao.html', 'equipe.html', 'firebase-config.js', 'analytics.js', 'atualizar.js', 'operacao.js',
   'manifest.webmanifest', 'manifest-gestao.webmanifest', 'manifest-equipe.webmanifest',
@@ -12,7 +12,7 @@ const ARQUIVOS = [
   'components/icons.js', 'components/login.js', 'components/ordens.js', 'components/automacao.js', 'components/bloqueio.js', 'components/rolagem.js',
   'services/acompanhamento.js', 'services/ordens.js', 'services/fila-entregas.js', 'services/catalogo.js', 'services/catalogo-app.js', 'services/configuracao.js', 'services/cotacoes.js',
   'services/equipe.js', 'services/firebase.js', 'services/notificacoes.js', 'services/publico.js',
-  'utils/orcamento.js', 'utils/dom.js', 'utils/format.js', 'utils/nota.js', 'utils/storage.js'
+  'utils/orcamento.js', 'utils/tarifario-md.js', 'utils/dom.js', 'utils/format.js', 'utils/nota.js', 'utils/storage.js'
 ];
 
 self.addEventListener('install', e => {

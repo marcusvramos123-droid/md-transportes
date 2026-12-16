@@ -341,6 +341,47 @@ test('Estimativas arredondam em centavos, preservam a versão e exigem aprovaç�
   assert.equal((await backend.db.doc('cotacoes/' + p.id).get()).data().estimativaAprovada, id);
 });
 
+test('Tabela da MD sugere orçamento por peso e veículo, versiona a tabela e aprova pelo mesmo fluxo', async () => {
+  const { orcamentos } = await import('../netlify/functions/orcamentos.mjs');
+  const { calcularTabelaMD, TABELA_MD_PADRAO } = await import('../utils/tarifario-md.js');
+  const fn = orcamentos(() => backend);
+  const enviar = (p, dados) => fn(request('/api/orcamentos', dados, { token: p.token }));
+  // Regras da planilha: R$ 80 até 10 kg, R$ 0,80 por kg excedente; carro dedicado por veículo.
+  const total = d => calcularTabelaMD(TABELA_MD_PADRAO, d).total;
+  assert.equal(total({ modalidade: 'distribuicao', peso: '8' }), 8000);
+  assert.equal(total({ modalidade: 'distribuicao', peso: '50' }), 11200);
+  assert.equal(total({ modalidade: 'distribuicao', peso: '10,5' }), 8040);
+  assert.equal(total({ modalidade: 'dedicado', veiculo: 'fiorino', fimDeSemana: true }), 39710);
+  assert.equal(total({ modalidade: 'dedicado', veiculo: 'truck', mercado: true }), 119500);
+  assert.equal(total({ modalidade: 'container', cargaDescarga: true }), 249000);
+  assert.equal(total({ modalidade: 'maoDeObra', ajudantes: 5 }), 90000);
+  assert.throws(() => total({ modalidade: 'dedicado', veiculo: 'navio' }));
+
+  const lida = await (await enviar(gestor, { acao: 'ler-md' })).json();
+  assert.equal(lida.versao, 0);
+  assert.equal(lida.tabela.distribuicao.minimo, 8000);
+  assert.equal((await enviar(motorista, { acao: 'ler-md' })).status, 403);
+  const p = await cotacao({ enviarOrcamento: false });
+  const id = randomUUID();
+  const estimar = { acao: 'estimar-md', cotacao: p.id, estimativa: id, dados: { modalidade: 'distribuicao', peso: '50' } };
+  const r = await enviar(gestor, estimar);
+  assert.equal(r.status, 200);
+  const e = await r.json();
+  assert.equal(e.modelo, 'md');
+  assert.equal(e.composicao.total, 11200);
+  assert.equal((await enviar(gestor, { ...estimar, estimativa: randomUUID(), dados: { modalidade: 'x' } })).status, 400);
+  const nova = JSON.parse(JSON.stringify(lida.tabela));
+  nova.distribuicao.minimo = 9000;
+  assert.equal((await enviar(gestor, { acao: 'configurar-md', tabela: nova, versao: 0 })).status, 200);
+  assert.equal((await enviar(gestor, { acao: 'configurar-md', tabela: nova, versao: 0 })).status, 409);
+  assert.equal((await enviar(gestor, { acao: 'configurar-md', tabela: { ...nova, maoDeObra: {} }, versao: 1 })).status, 400);
+  assert.equal((await (await enviar(gestor, { acao: 'ler-md' })).json()).tabela.distribuicao.minimo, 9000);
+  const aprovada = await enviar(gestor, { acao: 'aprovar', cotacao: p.id, estimativa: id });
+  assert.equal(aprovada.status, 200);
+  assert.equal((await aprovada.json()).total, 11200);
+  assert.equal((await backend.db.doc('cotacoes/' + p.id).get()).data().valor, 112);
+});
+
 test('Entregas concorrentes preservam a atribuição, recuperam falha parcial de objetos e geram PDF privado', async () => {
   const { comprovante } = await import('../netlify/functions/comprovante.mjs');
   const { adaptadorEvidencias } = await import('../netlify/functions/_evidencias.mjs');
