@@ -363,16 +363,17 @@ test('Cliente recupera a cotação por link privado em outro contexto', async t 
   assert.deepEqual(consultas, [{ protocolo, token }]);
 });
 
-test('Admin aprova cotação e atribui ordem pelo controle compartilhado', async t => {
+test('Admin cria a ordem para conferência e, na urgência, libera direto ao motorista', async t => {
   const { page, open, apis } = await scenario(t, 'admin');
   const chamadas = [];
   apis.set('/api/ordens', async route => {
     const dados = route.request().postDataJSON();
     chamadas.push(dados);
     await page.evaluate(d => {
-      if (d.acao === 'aprovar') mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'pendente', prazo: d.prazo,
-        modo: d.modo, meta: d.meta, entregues: 0, coletadas: 0, rev: 1 };
-      if (d.acao === 'atribuir') Object.assign(mdFixture.ordem, { status: 'atribuida', responsavelUid: d.uid, responsavelNome: 'Pessoa Sintética', rev: 2 });
+      if (d.acao === 'aprovar') mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'triagem', prazo: d.prazo,
+        modo: d.modo, meta: d.meta, entregues: 0, coletadas: 0, rev: 1, responsavelUid: null, responsavelNome: '' };
+      if (d.acao === 'liberar') Object.assign(mdFixture.ordem, { status: 'liberada', responsavelUid: d.uid,
+        responsavelNome: 'Pessoa Sintética', motoristaNome: 'Pessoa Sintética', override: true, overrideMotivo: d.motivo, rev: 2 });
     }, dados);
     await route.fulfill({ json: { ok: true } });
   });
@@ -382,12 +383,17 @@ test('Admin aprova cotação e atribui ordem pelo controle compartilhado', async
   await page.getByRole('button', { name: 'Aprovar e criar ordem' }).click();
   const janela = page.getByRole('dialog');
   await janela.getByLabel('Prazo em Manaus').fill('2030-06-15T09:30');
-  await janela.getByRole('button', { name: 'Confirmar aprovação e criar ordem' }).click();
-  await janela.getByLabel('Funcionário ativo').selectOption('fixture-uid');
-  await janela.getByRole('button', { name: 'Atribuir', exact: true }).click();
-  await janela.getByText('Responsável: Pessoa Sintética').waitFor();
-  assert.deepEqual(chamadas.map(d => d.acao), ['aprovar', 'atribuir']);
+  await janela.getByRole('button', { name: 'Criar ordem e enviar para conferência' }).click();
+  await janela.getByText(/Ninguém do escritório com conferência ligada/).waitFor();
+  await janela.getByText('Liberar direto (urgência, pula a conferência)').click();
+  await janela.getByLabel('Quem executa (motorista / ajudante)').selectOption('fixture-uid');
+  await janela.getByLabel('Motivo da urgência (fica no histórico)').fill('Cliente pediu para hoje');
+  await janela.getByRole('button', { name: 'Liberar agora' }).click();
+  await janela.getByText('Com: Pessoa Sintética').waitFor();
+  assert.deepEqual(chamadas.map(d => d.acao), ['aprovar', 'liberar']);
   assert.equal(chamadas[1].rev, 1);
+  assert.equal(chamadas[1].uid, 'fixture-uid');
+  assert.equal(chamadas[1].motivo, 'Cliente pediu para hoje');
 });
 
 test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da ordem', async t => {
@@ -414,7 +420,7 @@ test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da 
   });
   await open('/equipe.html');
   await page.evaluate(() => {
-    mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'atribuida', prazo: '2030-06-15T09:30',
+    mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'liberada', prazo: '2030-06-15T09:30',
       modo: 'entregas', meta: 1, entregues: 0, coletadas: 0, responsavelUid: 'fixture-uid', rev: 2 };
   });
   await login(page, '#usuario');
@@ -582,7 +588,7 @@ if (process.env.MD_UI_CAPTURES) {
       const { page, open, apis } = await scenario(t, perfil);
       if (nome === 'rastreio') apis.set('/api/acompanhar', route => route.fulfill({ json: {
         protocolo: 'MD-90ABCD', servico: 'Coleta e Entrega', status: 'em_execucao', progresso: { entregues: 1, total: 3 },
-        etapas: ['nova', 'pendente', 'atribuida', 'em_execucao'].map(status => ({ status, data: null }))
+        etapas: ['nova', 'triagem', 'liberada', 'em_execucao'].map(status => ({ status, data: null }))
       } }));
       const medidas = [];
       for (const width of [360, 390, 768, 1024, 1440, 1920]) {
@@ -590,7 +596,7 @@ if (process.env.MD_UI_CAPTURES) {
         await open(caminho);
         if (nome === 'equipe') await page.evaluate(() => {
           mdFixture.ordem = {
-            servico: 'Coleta e Entrega', status: 'atribuida', modo: 'entregas',
+            servico: 'Coleta e Entrega', status: 'liberada', modo: 'entregas',
             meta: 2, entregues: 0, rev: 2, responsavelUid: 'fixture-uid',
             responsavelNome: 'Pessoa Sintética', prazo: '2026-12-07T16:00'
           };

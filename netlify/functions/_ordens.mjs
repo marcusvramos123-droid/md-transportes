@@ -4,6 +4,7 @@ import { HttpError } from './_comum.mjs';
 import { adaptadorEvidencias, jpegValidado } from './_evidencias.mjs';
 import { registrarAvisoOrdem } from './_avisos-operacionais.mjs';
 import { lerChave } from '../../utils/nota.js';
+import { deCampo, podeTriar } from '../../utils/papeis.js';
 
 const agora = FieldValue.serverTimestamp;
 const final = status => ['concluida', 'cancelada'].includes(status);
@@ -14,9 +15,13 @@ const opValida = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}
 const jpeg = value => jpegValidado(value) !== null;
 
 const campos = {
-  aprovar: ['modo', 'meta', 'prazo', 'uid'],
+  aprovar: ['modo', 'meta', 'prazo'],
   encerrar: ['nota', 'rev'],
   reabrir: ['motivo', 'rev'],
+  // Fluxo de triagem: escritório confere → Gestão aprova (ou devolve) → motorista executa.
+  enviar: ['itens', 'conferencia', 'rev'],
+  devolver: ['motivo', 'rev'],
+  liberar: ['uid', 'motivo', 'rev'],
   atribuir: ['uid', 'rev', 'regiao'],
   reagendar: ['prazo', 'rev', 'regiao'],
   cancelar: ['motivo', 'rev'],
@@ -27,7 +32,8 @@ const campos = {
   coletar: ['chave', 'rev'],
   entregar: ['chave', 'recebedor', 'foto', 'fotoNota', 'conferencia', 'lat', 'lng', 'precisao', 'rev', 'atribuicaoRev']
 };
-export const administrativa = acao => ['aprovar', 'atribuir', 'reagendar', 'cancelar', 'desvincular', 'encerrar', 'reabrir'].includes(acao);
+export const administrativa = acao => ['aprovar', 'atribuir', 'reagendar', 'cancelar', 'desvincular', 'encerrar', 'reabrir',
+  'devolver', 'liberar'].includes(acao);
 
 function prazoValido(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
@@ -54,8 +60,16 @@ function validar(b) {
       (b.regiao !== '' && !/^[\p{L}\p{N} .-]{1,45}$/u.test(b.regiao)))) erro('regiao');
   if (Object.hasOwn(b, 'atribuicaoRev') &&
       (!Number.isSafeInteger(b.atribuicaoRev) || b.atribuicaoRev < 0)) erro('revisao-atribuicao');
-  if ((acao === 'atribuir' || (acao === 'aprovar' && Object.hasOwn(b, 'uid'))) && !chaveOrdemValida(b.uid)) erro('responsavel');
-  if (['cancelar', 'desvincular', 'reabrir'].includes(acao) && !texto(b.motivo, 500, 1)) erro('motivo');
+  if (['atribuir', 'liberar'].includes(acao) && !chaveOrdemValida(b.uid)) erro('responsavel');
+  if (['cancelar', 'desvincular', 'reabrir', 'devolver'].includes(acao) && !texto(b.motivo, 500, 1)) erro('motivo');
+  if (acao === 'liberar' && Object.hasOwn(b, 'motivo') && !texto(b.motivo, 500)) erro('motivo');
+  if (acao === 'enviar') {
+    const c = b.conferencia;
+    if (!c || typeof c !== 'object' || Object.keys(c).sort().join() !== 'cliente,itens,rota' ||
+        !Object.values(c).every(v => v === true)) erro('conferencia');
+    if (!Array.isArray(b.itens) || b.itens.length > 20 || new Set(b.itens).size !== b.itens.length ||
+        !b.itens.every(ch => typeof ch === 'string' && /^\d{44}$/.test(ch) && lerChave(ch))) erro('itens');
+  }
   if (['atualizar', 'concluir', 'encerrar'].includes(acao) && !texto(b.nota, 500, 1)) erro('nota-operacional');
   if (['coletar', 'entregar'].includes(acao) &&
       (typeof b.chave !== 'string' || !/^\d{44}$/.test(b.chave) || !lerChave(b.chave))) erro('nota-fiscal');
@@ -71,9 +85,11 @@ function diaManaus() {
 }
 
 const statusCotacao = {
-  pendente: 'agendado', atribuida: 'agendado', em_execucao: 'andamento',
+  triagem: 'agendado', aprovacao: 'agendado', liberada: 'agendado', em_execucao: 'andamento',
   concluida: 'concluida', cancelada: 'cancelada'
 };
+// Passos internos (conferência e devolução) não aparecem no acompanhamento do cliente.
+const internas = ['enviar', 'devolver'];
 
 function projetarCotacao(tx, ref, antes, depois, id) {
   const status = statusCotacao[depois.status];
@@ -129,27 +145,36 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
           !['orcamento', 'agendado'].includes(anterior.status)) erro('cotacao-nao-aprovavel', 409);
       const migracao = anterior.status === 'agendado' && !anterior.rastreioHash
         ? { prazoOriginal: anterior.agendadoPara ?? null } : null;
+      // Toda ordem nasce na triagem, com quem do escritório tem a menor fila de conferência.
+      const pessoas = (await tx.get(db.collection('equipe').where('ativo', '==', true))).docs
+        .map(d => ({ id: d.id, ...d.data() })).filter(podeTriar);
+      let triagista = null;
+      if (pessoas.length) {
+        const fila = (await tx.get(db.collection('ordens').where('status', '==', 'triagem'))).docs.map(d => d.data().responsavelUid);
+        const carga = uid => fila.filter(x => x === uid).length;
+        triagista = pessoas.sort((a, z) => carga(a.id) - carga(z.id) ||
+          String(a.nome || '').localeCompare(String(z.nome || ''), 'pt-BR'))[0];
+      }
+      const detalhes = anterior.detalhes && typeof anterior.detalhes === 'object' ? anterior.detalhes : {};
       const nova = {
-        status: 'pendente', rev: (ordem?.rev || 0) + 1, prazo: b.prazo, modo: b.modo, meta: b.meta,
-        coletadas: 0, entregues: 0, responsavelUid: null, responsavelNome: '',
+        status: 'triagem', rev: (ordem?.rev || 0) + 1, prazo: b.prazo, modo: b.modo, meta: b.meta,
+        coletadas: 0, entregues: 0,
+        responsavelUid: triagista?.id || null, responsavelNome: triagista?.nome || '',
+        triagistaUid: triagista?.id || null, triagistaNome: triagista?.nome || '',
+        motoristaUid: null, motoristaNome: '',
         servico: anterior.servico, origem: anterior.origem || '', destino: anterior.destino || '',
-        descricao: anterior.descricao || '', criadaEm: ordem?.criadaEm || agora(), atualizadaEm: agora(),
+        descricao: anterior.descricao || '', detalhes,
+        cliente: { nome: String(anterior.nome || ''), contato: String(anterior.contato || '') },
+        itensPrevistos: [], devolucoes: 0, override: false,
+        marcos: { criadaEm: agora(), criadaPor: ator.uid },
+        criadaEm: ordem?.criadaEm || agora(), atualizadaEm: agora(),
         ...(migracao ? { migracao } : {})
       };
-      // Distribuição automática na mesma transação: a ordem já nasce com o responsável
-      // (antes era um segundo passo no navegador, que podia não acontecer).
-      let atribuida = false;
-      if (b.uid) {
-        const pessoa = (await tx.get(db.doc(`equipe/${b.uid}`))).data();
-        if (pessoa?.ativo !== true || pessoa.provisionando === true) erro('responsavel-inativo', 409);
-        Object.assign(nova, { status: 'atribuida', responsavelUid: b.uid, responsavelNome: pessoa.nome || '', atribuicaoRev: nova.rev });
-        atribuida = true;
-      }
       if (ordem) tx.set(ordemRef, nova);
       else tx.create(ordemRef, nova);
       projetarCotacao(tx, cotacaoRef, anterior, nova, id);
-      registrar(nova, { statusPublico: nova.status, ...(atribuida ? { paraUid: b.uid } : {}) });
-      registrarAvisoOrdem(tx, db, id, null, nova, atribuida ? 'atribuir' : acao);
+      registrar(nova, { statusPublico: nova.status, ...(triagista ? { paraUid: triagista.id } : {}) });
+      registrarAvisoOrdem(tx, db, id, null, nova, acao);
       return { id, rev: nova.rev, status: nova.status };
     }
 
@@ -173,8 +198,11 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
     const evento = {};
     switch (acao) {
       case 'atribuir': {
+        // Na triagem troca quem confere; liberada/em execução troca quem executa. Na aprovação a ordem é da Gestão.
+        if (ordem.status === 'aprovacao') erro('ordem-na-aprovacao', 409);
         const pessoa = (await tx.get(db.doc(`equipe/${b.uid}`))).data();
         if (pessoa?.ativo !== true || pessoa.provisionando === true) erro('responsavel-inativo', 409);
+        if (ordem.status === 'triagem' ? !podeTriar(pessoa) : !deCampo(pessoa)) erro('responsavel-funcao', 409);
         if (b.uid === ordem.responsavelUid) erro('responsavel-ja-atribuido', 409);
         if (ordem.coletadas) {
           const notas = await tx.get(db.collection('entregas').where('ordemId', '==', id).limit(21));
@@ -183,11 +211,58 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         }
         nova.responsavelUid = b.uid;
         nova.responsavelNome = pessoa.nome || '';
-        nova.atribuicaoRev = nova.rev;
-        nova.rotaPosicao = null;
+        if (ordem.status === 'triagem') Object.assign(nova, { triagistaUid: b.uid, triagistaNome: pessoa.nome || '' });
+        else {
+          Object.assign(nova, { motoristaUid: b.uid, motoristaNome: pessoa.nome || '' });
+          nova.atribuicaoRev = nova.rev;
+          nova.rotaPosicao = null;
+        }
         if (b.regiao !== undefined) nova.regiao = b.regiao.trim();
-        if (ordem.status === 'pendente') nova.status = 'atribuida';
         Object.assign(evento, { deUid: ordem.responsavelUid, paraUid: b.uid });
+        break;
+      }
+      case 'enviar': {
+        // Escritório conferiu cliente, rota e a lista de notas: vai para a aprovação da Gestão.
+        if (ordem.status !== 'triagem') erro('ordem-fora-da-triagem', 409);
+        if (!podeTriar(membro)) erro('tarefa', 403);
+        if (ordem.modo === 'entregas' && !b.itens.length) erro('itens');
+        nova.itensPrevistos = b.itens.map(chave => ({ chave, numero: lerChave(chave).numero }));
+        if (ordem.modo === 'entregas') nova.meta = b.itens.length;
+        nova.conferencia = { cliente: true, rota: true, itens: true };
+        Object.assign(nova, { status: 'aprovacao', responsavelUid: null, responsavelNome: '',
+          triagistaUid: ator.uid, triagistaNome: membro.nome || '' });
+        nova.marcos = { ...(ordem.marcos || {}), triadaEm: agora(), triadaPor: ator.uid };
+        evento.itens = nova.itensPrevistos.length;
+        break;
+      }
+      case 'devolver': {
+        // Gestão devolve com o motivo; volta para quem conferiu (se ainda puder conferir).
+        if (ordem.status !== 'aprovacao') erro('ordem-fora-da-aprovacao', 409);
+        const quem = ordem.triagistaUid ? (await tx.get(db.doc(`equipe/${ordem.triagistaUid}`))).data() : null;
+        const volta = podeTriar(quem) ? ordem.triagistaUid : null;
+        const motivo = b.motivo.trim();
+        Object.assign(nova, { status: 'triagem', responsavelUid: volta, responsavelNome: volta ? quem.nome || '' : '',
+          devolucoes: (ordem.devolucoes || 0) + 1, ultimaDevolucao: { motivo, porUid: ator.uid, em: agora() } });
+        nova.marcos = { ...(ordem.marcos || {}), devolvidaEm: agora() };
+        evento.nota = motivo;
+        if (volta) evento.paraUid = volta;
+        break;
+      }
+      case 'liberar': {
+        // Aprovação da Gestão. Direto da triagem é o override de urgência (motivo obrigatório).
+        if (!['triagem', 'aprovacao'].includes(ordem.status)) erro('ordem-ja-liberada', 409);
+        const override = ordem.status === 'triagem';
+        const motivo = String(b.motivo || '').trim();
+        if (override && !motivo) erro('motivo');
+        const pessoa = (await tx.get(db.doc(`equipe/${b.uid}`))).data();
+        if (!deCampo(pessoa)) erro('responsavel-funcao', 409);
+        Object.assign(nova, {
+          status: 'liberada', responsavelUid: b.uid, responsavelNome: pessoa.nome || '',
+          motoristaUid: b.uid, motoristaNome: pessoa.nome || '', atribuicaoRev: nova.rev, rotaPosicao: null,
+          override, overrideMotivo: override ? motivo : ''
+        });
+        nova.marcos = { ...(ordem.marcos || {}), aprovadaEm: agora(), aprovadaPor: ator.uid, liberadaEm: agora() };
+        Object.assign(evento, { paraUid: b.uid, override, ...(motivo ? { nota: motivo } : {}) });
         break;
       }
       case 'reagendar':
@@ -198,7 +273,7 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         break;
       case 'desvincular':
         if (!ordem.migracao || ordem.coletadas !== 0 ||
-            !['pendente', 'atribuida'].includes(ordem.status)) erro('migracao-em-execucao', 409);
+            !['triagem', 'aprovacao', 'liberada'].includes(ordem.status)) erro('migracao-em-execucao', 409);
         evento.nota = b.motivo.trim();
         nova.status = 'cancelada';
         nova.revertida = true;
@@ -229,8 +304,9 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         break;
       }
       case 'iniciar':
-        if (ordem.status !== 'atribuida') erro('ordem-nao-atribuida', 409);
+        if (ordem.status !== 'liberada') erro('ordem-nao-atribuida', 409);
         nova.status = 'em_execucao';
+        nova.marcos = { ...(ordem.marcos || {}), iniciadaEm: agora() };
         break;
       case 'atualizar':
       case 'concluir':
@@ -251,6 +327,8 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         if (acao === 'coletar') {
           if (nota.exists) erro('nota-ja-registrada', 409);
           if (ordem.coletadas >= ordem.meta) erro('meta-de-notas-atingida', 409);
+          // A lista conferida na triagem é o que o motorista bipa.
+          if (ordem.itensPrevistos?.length && !ordem.itensPrevistos.some(i => i.chave === b.chave)) erro('nota-fora-da-lista', 409);
           tx.create(ref, {
             ...lerChave(b.chave), ordemId: id, uid: ator.uid, nome: membro.nome || '',
             coletadaPorUid: ator.uid, status: 'rota', dia: diaManaus(), coletadaEm: agora()
@@ -273,8 +351,11 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
       }
     }
     if (nova.status !== ordem.status) {
-      evento.statusPublico = nova.status;
-      if (final(nova.status)) nova.encerradaEm = agora();
+      if (!internas.includes(acao)) evento.statusPublico = nova.status;
+      if (final(nova.status)) {
+        nova.encerradaEm = agora();
+        nova.marcos = { ...(nova.marcos || {}), [nova.status === 'concluida' ? 'concluidaEm' : 'canceladaEm']: agora() };
+      }
     }
     tx.set(ordemRef, nova);
     if (acao === 'desvincular') tx.update(cotacaoRef, {

@@ -13,6 +13,7 @@ import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } f
 import { renderizarIcones as icons } from '../components/icons.js';
 import { armazenamento as store } from '../utils/storage.js';
 import { STATUS_COTACAO as STATUS, administrador, apiAdministrativa, etapasDaCotacao, dadosExportados } from '../operacao.js';
+import { podeTriar } from '../utils/papeis.js';
 
 ativarAtalhoConteudo();
 
@@ -57,6 +58,7 @@ if (!firebaseConfigurado()) {
   });
 
   let pedidos = [], conhecidos = null, parar = null, filtro = 'todos', busca = '', confirmar = null;
+  let ordensAprovacao = [], pararOrdens = null;   // ordens conferidas pelo escritório, esperando a Gestão
   const rascunho = {};   // anotações digitadas e ainda não salvas, por pedido
   const pf = {};         // campos do pipeline (valor, data, equipe) digitados e ainda não enviados
   const campo = (p, k) => pf[p.id]?.[k] ?? (k === 'valor' && p.status === 'nova' && p.precoConfirmado != null ? p.precoConfirmado : p[k]) ?? '';
@@ -84,7 +86,7 @@ if (!firebaseConfigurado()) {
     if (ciclo !== sessao) return;
     if (!acesso || uidGestao !== user?.uid) {
       ordens.limpar(); automacao.limpar();
-      parar?.(); parar = null;
+      parar?.(); parar = null; pararOrdens?.(); pararOrdens = null; ordensAprovacao = [];
       eqParadas.forEach(f => f()); eqParadas = []; eqDiaOuvido = null;
       pedidos = []; eqPontos = []; eqEntregas = []; eqPessoas = [];
       uidGestao = null;
@@ -111,6 +113,11 @@ if (!firebaseConfigurado()) {
   /* ---------------- pedidos em tempo real ---------------- */
   function ouvir() {
     $('sinal').textContent = 'Conectando…';
+    pararOrdens?.();
+    pararOrdens = onSnapshot(query(collection(db, 'ordens'), where('status', '==', 'aprovacao'), limit(100)), s => {
+      ordensAprovacao = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => o.status === 'aprovacao');
+      if (location.hash === '' || location.hash === '#inicio') rota(true);
+    }, e => console.warn(e));
     parar = cotacao.observar(400, registros => {
       pedidos = registros;
       const ids = new Set(pedidos.map(p => p.id));
@@ -267,6 +274,10 @@ if (!firebaseConfigurado()) {
         <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">${alertasLigados() ? 'Receber avisos com o app fechado' : 'Ativar avisos no celular'}</span><span class="block text-sm text-white">Pedido novo e preço para confirmar, mesmo com o app fechado</span></span></button>` : ''}
     </section>
 
+    ${ordensAprovacao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
+      <p class="font-bold">${ordensAprovacao.length === 1 ? '1 ordem conferida aguardando sua aprovação' : `${ordensAprovacao.length} ordens conferidas aguardando sua aprovação`}</p>
+      <p class="mt-1 text-sm text-slate-600">O escritório conferiu cliente, rota e notas. Aprove para liberar ao motorista, ou devolva com o motivo.</p>
+      <button type="button" data-lista-ordens data-filtro-inicial="aprovacao" class="md-button mt-3 w-full">Ver e aprovar</button></section>` : ''}
     ${atencao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-md-red/40">
       <h2 class="flex items-center gap-2 font-bold text-md-red"><i data-lucide="alert-triangle" class="h-5 w-5"></i>Precisa de atenção</h2>
       <div class="mt-2 divide-y divide-slate-100">${atencao.slice(0, 6).map(([p, m]) => `<a href="#p-${esc(p.id)}" class="flex items-center gap-3 py-2.5"><span class="flex-1"><span class="block text-sm font-bold">${esc(p.nome)} · ${esc(protocolo(p))}</span><span class="block text-xs text-slate-600">${esc(m)}</span></span><i data-lucide="chevron-right" class="h-4 w-4 text-slate-400"></i></a>`).join('')}</div>
@@ -600,10 +611,12 @@ if (!firebaseConfigurado()) {
           <p id="pMsg" class="mt-2 text-sm font-semibold" role="status">${esc(eqMsg)}</p>
         </form>
         <h2 class="mt-6 font-bold">Equipe (${eqPessoas.length})</h2>
+        <p class="mt-1 text-sm text-slate-600"><b>Conferência ligada</b>: a pessoa recebe as ordens novas para conferir (cliente, rota e notas) antes da sua aprovação. Por padrão vale para o escritório.</p>
         ${eqPessoas.length ? `<ul class="mt-2 space-y-2">${eqPessoas.map(p => `
           <li class="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
             <div class="flex-1"><p class="font-bold ${p.ativo === false ? 'text-slate-400 line-through' : ''}">${esc(p.nome)}</p><p class="text-xs text-slate-500">${esc(p.funcao || '')} · usuário <b>${esc(p.usuario || '')}</b></p></div>
             ${p.provisionando ? '' : `<button data-senha="${esc(p.uid)}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Senha</button>`}
+            ${p.provisionando || p.ativo === false ? '' : `<button data-triagem="${esc(p.uid)}" data-v="${podeTriar(p) ? '0' : '1'}" aria-pressed="${podeTriar(p)}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${podeTriar(p) ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300' : 'text-slate-500 ring-1 ring-slate-200'}">Conferência: ${podeTriar(p) ? 'ligada' : 'desligada'}</button>`}
             ${p.provisionando ? '<span class="text-xs font-semibold text-slate-500">Cadastro pendente</span>' : `<button data-ativo="${esc(p.uid)}" data-v="${p.ativo === false ? '1' : '0'}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${p.ativo === false ? 'text-emerald-700 ring-1 ring-emerald-200' : 'text-red-600 ring-1 ring-red-200'}">${p.ativo === false ? 'Liberar' : 'Bloquear'}</button>`}
             ${eqSenhaUid === p.uid ? `<form id="formSenha" data-uid="${esc(p.uid)}" class="flex w-full flex-wrap items-end gap-2">
               <div class="min-w-[180px] flex-1"><label class="mb-1 block text-sm font-semibold" for="pNovaSenha">Nova senha de ${esc(p.nome)}</label><input id="pNovaSenha" type="password" autocomplete="new-password" class="field" minlength="6" maxlength="40" required></div>
@@ -706,6 +719,15 @@ if (!firebaseConfigurado()) {
     const sn = t.closest('[data-senha]');
     if (sn) { eqSenhaUid = eqSenhaUid === sn.dataset.senha ? null : sn.dataset.senha; rota(true); setTimeout(() => $('pNovaSenha')?.focus(), 0); return; }
     if (t.closest('[data-senha-cancelar]')) { eqSenhaUid = null; rota(true); return; }
+    const tg = t.closest('[data-triagem]');
+    if (tg) {
+      tg.disabled = true;
+      try {
+        const r = await apiAdministrativa(auth.currentUser, '/api/equipe-triagem', 'POST', { uid: tg.dataset.triagem, podeTriar: tg.dataset.v === '1' });
+        if (!r.ok) throw new Error('triagem');
+      } catch (e) { alert('Não foi possível salvar a conferência.'); tg.disabled = false; }
+      return;
+    }
     const at = t.closest('[data-ativo]');
     if (at) { try { await equipe.alterarAcesso(at.dataset.ativo, at.dataset.v === '1'); } catch (e) { alert('Não foi possível salvar.'); } }
   });

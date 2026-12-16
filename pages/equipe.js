@@ -11,6 +11,7 @@ import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } f
 import { renderizarIcones as icons } from '../components/icons.js';
 import { administrador } from '../operacao.js';
 import { criarBloqueio } from '../components/bloqueio.js';
+import { escritorio, podeTriar } from '../utils/papeis.js';
 
 ativarAtalhoConteudo();
 
@@ -122,7 +123,9 @@ let leituraOrdem;
 let versaoLeitor = 0;
 
 // Quem trabalha no escritório só bate ponto: sem bipagem de notas nem tarefas de rota.
-const soPonto = () => /administrativ|escrit[oó]rio/i.test(String(perfil?.funcao || ''));
+// Escritório com conferência ligada vê Ponto + Tarefas (triagem); escritório sem conferência só o Ponto.
+const doEscritorio = () => escritorio(perfil?.funcao);
+const soPonto = () => doEscritorio() && !podeTriar(perfil);
 let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false, tarefasNovas = 0;
 const lidas = [];   // notas lidas nesta sessão do leitor
 const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
@@ -182,6 +185,7 @@ onIdTokenChanged(auth, async user => {
     try { localStorage.setItem('md_equipe', '1'); } catch {}
     $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
     document.querySelector('nav[aria-label="Navegação da equipe"]')?.classList.toggle('hidden', soPonto());
+    document.querySelector('.tabbtn[data-tab="entregas"]')?.classList.toggle('hidden', doEscritorio());
     show('vApp'); ouvir(); rota(); icons(); ligarGps(); sincronizarFila();
     bloqueio.aoEntrar();
   }, semAcesso);
@@ -197,7 +201,7 @@ function ouvir() {
   if (soPonto()) return;
   // Tarefas novas: contador na aba e aviso na tela de ponto, mesmo sem abrir "Tarefas".
   paradas.push(repoOrdens.observar(eu.uid, '', 0, lista => {
-    const novas = lista.filter(o => o.status === 'atribuida').length;
+    const novas = lista.filter(o => ['triagem', 'liberada'].includes(o.status)).length;
     const mudou = novas !== tarefasNovas;
     tarefasNovas = novas;
     const aba = document.querySelector('.tabbtn[data-tab="tarefas"]');
@@ -210,6 +214,7 @@ function ouvir() {
     }
     if (mudou) { if (novas && navigator.vibrate) navigator.vibrate(200); rota(true); }
   }, () => {}));
+  if (doEscritorio()) return;   // escritório confere ordens; não bipa notas avulsas
   paradas.push(equipe.observarRegistros('entregas', eu.uid, 'status', 'rota', s => {
     emRota = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => !d.ordemId); rota(true);
   }, avisarConexao));
@@ -228,7 +233,8 @@ function telaPonto() {
   <section class="p-4">
     <p class="text-sm capitalize text-slate-500">${esc(dataTxt)}</p>
     ${tarefasNovas && !soPonto() ? `<a href="#tarefas" class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-md-red p-4 font-bold text-white">
-      <span>${tarefasNovas === 1 ? 'Você tem 1 tarefa nova' : `Você tem ${tarefasNovas} tarefas novas`}</span><span aria-hidden="true">Ver</span></a>` : ''}
+      <span>${doEscritorio() ? (tarefasNovas === 1 ? '1 ordem para conferir' : `${tarefasNovas} ordens para conferir`)
+        : tarefasNovas === 1 ? 'Você tem 1 tarefa nova' : `Você tem ${tarefasNovas} tarefas novas`}</span><span aria-hidden="true">Ver</span></a>` : ''}
     <div class="mt-3 rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200">
       <p class="text-sm font-semibold text-slate-500">Próximo registro</p>
       <p class="mt-1 text-3xl font-extrabold ${ehEntrada ? 'text-emerald-700' : 'text-md-red'}">${ehEntrada ? 'Entrada' : 'Saída'}</p>
@@ -334,7 +340,8 @@ document.addEventListener('click', ev => {
 function rota(silencioso) {
   if (!eu) return;
   if (!perfil) return;
-  const r = soPonto() ? 'ponto' : (location.hash.slice(1) || 'ponto');
+  let r = soPonto() ? 'ponto' : (location.hash.slice(1) || 'ponto');
+  if (r === 'entregas' && doEscritorio()) r = 'ponto';
   if (r === 'tarefas') {
     if (!$('tarefasAtribuidas')) {
       $('tela').innerHTML = '<section class="p-4"><h1 class="font-display text-xl font-bold">Minhas tarefas</h1><div id="avisosOperacionais" class="mt-2" aria-live="polite"></div><div id="filaOperacional" class="mt-2" aria-live="polite"></div><div id="tarefasAtribuidas"></div></section>';

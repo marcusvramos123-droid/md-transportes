@@ -9,8 +9,8 @@ const aviso = porId('avisoRastreio'), pedido = porId('pedidoRastreio');
 const progresso = porId('progressoRastreio'), lista = porId('linhaRastreio');
 const recarregar = porId('recarregarRastreio'), copiar = porId('copiarRastreio');
 const etiquetas = {
-  ...STATUS_COTACAO, orcamento_aprovado: 'Orçamento aprovado', nova: 'Cotação recebida', pendente: 'Ordem programada',
-  atribuida: 'Serviço atribuído', em_execucao: 'Serviço em andamento', concluida: 'Serviço concluído'
+  ...STATUS_COTACAO, orcamento_aprovado: 'Orçamento aprovado', nova: 'Cotação recebida', triagem: 'Ordem programada',
+  aprovacao: 'Ordem programada', liberada: 'Serviço atribuído', em_execucao: 'Serviço em andamento', concluida: 'Serviço concluído'
 };
 function informar(texto, estado) {
   aviso.textContent = texto;

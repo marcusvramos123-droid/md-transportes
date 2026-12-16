@@ -53,7 +53,7 @@ export function pendenciasOperacionais(getServices = servicos) {
         tx.create(vinculo.collection('eventos').doc(), { estado: b.acao, ordemRev: ordem.rev, atorUid: uid, criadoEm: FieldValue.serverTimestamp() });
       }
       if (apos > 0) return { estado: b.acao };
-      const estado = { pendente: 'programada', atribuida: 'atribuída', em_execucao: 'em execução',
+      const estado = { triagem: 'programada', aprovacao: 'programada', liberada: 'atribuída', em_execucao: 'em execução',
         concluida: 'concluída', cancelada: 'cancelada' }[ordem.status];
       const texto = `Olá! Sua ordem ${pedido.protocolo || ('MD-' + b.ordem.slice(-6).toUpperCase())} está ${estado}. Prazo: ${ordem.prazo.replace('T', ' às ')} (Manaus). MD Transportes.`;
       const numero = contato.length <= 11 ? '55' + contato : contato;

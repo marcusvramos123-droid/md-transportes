@@ -14,7 +14,7 @@ function validar({ dia, uid, regiao }) {
 function filtrar(snap, regiao) {
   if (snap.size > 100) erro('recorte-rota-excede-limite', 409);
   return snap.docs.map(d => ({ ref: d.ref, id: d.id, ...d.data() }))
-    .filter(o => ['atribuida', 'em_execucao'].includes(o.status) && (o.regiao || '') === regiao)
+    .filter(o => ['liberada', 'em_execucao'].includes(o.status) && (o.regiao || '') === regiao)
     .sort((a, b) => (a.rotaPosicao ?? 1001) - (b.rotaPosicao ?? 1001) ||
       a.prazo.localeCompare(b.prazo) || a.id.localeCompare(b.id));
 }

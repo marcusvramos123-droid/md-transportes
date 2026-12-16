@@ -28,7 +28,7 @@ const apps = [];
 let backend, gestor, motorista, colega, bloqueado, publico, executar, tracking;
 const comando = (acao, id, dados = {}) => ({ acao, id, operacao: randomUUID(), ...dados });
 
-async function cliente(uid, { admin = false, ativo = true } = {}) {
+async function cliente(uid, { admin = false, ativo = true, funcao = 'Motorista' } = {}) {
   const app = initializeApp({ apiKey: 'demo-api-key', projectId }, uid || 'cliente-integracao');
   apps.push(app);
   const auth = getAuth(app);
@@ -39,7 +39,7 @@ async function cliente(uid, { admin = false, ativo = true } = {}) {
   const email = uid + '@example.test';
   await backend.auth.createUser({ uid, email, password: senha, emailVerified: admin });
   if (admin) await backend.auth.setCustomUserClaims(uid, { mdAdmin: true });
-  else await backend.db.doc(`equipe/${uid}`).set({ nome: 'Fixture ' + uid, ativo, funcao: 'Motorista' });
+  else await backend.db.doc(`equipe/${uid}`).set({ nome: 'Fixture ' + uid, ativo, funcao });
   const { user } = await signInWithEmailAndPassword(auth, email, senha);
   return { db, uid, token: await user.getIdToken() };
 }
@@ -127,9 +127,9 @@ test('Cotação, aprovação concorrente, atribuição e duas entregas sincroniz
   assert.equal((await chamar(motorista, comando('atribuir', p.id, { uid: motorista.uid, rev: 1 }))).status, 403);
   assert.equal((await chamar(gestor, comando('atribuir', p.id, { uid: bloqueado.uid, rev: 1 }))).status, 409);
 
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 1 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
   const painel = await getDocsFromServer(query(collection(gestor.db, 'ordens'),
-    where('status', '==', 'atribuida'), orderBy('atualizadaEm', 'desc')));
+    where('status', '==', 'liberada'), orderBy('atualizadaEm', 'desc')));
   assert.ok(painel.docs.some(d => d.id === p.id));
   const r = await getDocsFromServer(query(collection(motorista.db, 'ordens'), where('responsavelUid', '==', motorista.uid)));
   assert.ok(r.docs.some(d => d.id === p.id));
@@ -177,9 +177,9 @@ test('Cotação, aprovação concorrente, atribuição e duas entregas sincroniz
     assert.ok(d.criadoEm.toMillis() > 0);
     return [d.tipo, d.statusAnterior, d.statusPosterior, d.atorUid];
   }), [
-    ['aprovar', null, 'pendente', gestor.uid],
-    ['atribuir', 'pendente', 'atribuida', gestor.uid],
-    ['iniciar', 'atribuida', 'em_execucao', motorista.uid],
+    ['aprovar', null, 'triagem', gestor.uid],
+    ['liberar', 'triagem', 'liberada', gestor.uid],
+    ['iniciar', 'liberada', 'em_execucao', motorista.uid],
     ['atualizar', 'em_execucao', 'em_execucao', motorista.uid],
     ['coletar', 'em_execucao', 'em_execucao', motorista.uid],
     ['coletar', 'em_execucao', 'em_execucao', motorista.uid],
@@ -194,7 +194,7 @@ test('Cotação, aprovação concorrente, atribuição e duas entregas sincroniz
   assert.match(visual.headers.get('cache-control'), /no-store/);
   const exibido = await visual.json();
   assert.deepEqual(Object.keys(exibido).sort(), ['etapas', 'progresso', 'protocolo', 'servico', 'status']);
-  assert.deepEqual(exibido.etapas.map(evento => evento.status), ['nova', 'pendente', 'atribuida', 'em_execucao', 'concluida']);
+  assert.deepEqual(exibido.etapas.map(evento => evento.status), ['nova', 'triagem', 'liberada', 'em_execucao', 'concluida']);
   assert.deepEqual(exibido.progresso, { entregues: 2, total: 2 });
   assert.doesNotMatch(JSON.stringify(exibido), /privad|fixture|foto|recebedor|nota|assinatura/i);
 });
@@ -202,7 +202,7 @@ test('Cotação, aprovação concorrente, atribuição e duas entregas sincroniz
 test('Reatribuição muda todos os vínculos, bloqueio impede operação e cancelamento encerra entregas em rota', async () => {
   const p = await cotacao({ rastreio: false });
   await ok(gestor, 'aprovar', p.id, { modo: 'entregas', meta: 2, prazo });
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 1 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
   await ok(motorista, 'iniciar', p.id, { rev: 2 });
   await ok(motorista, 'coletar', p.id, { chave: nota(3), rev: 3 });
   await ok(gestor, 'reagendar', p.id, { prazo: '2030-07-30T13:00', rev: 4 });
@@ -226,6 +226,7 @@ test('Serviço não físico exige execução registrada e erro antes do commit n
   const corpo = comando('aprovar', p.id, { modo: 'servico', meta: 0, prazo });
   const db = {
     doc: backend.db.doc.bind(backend.db),
+    collection: backend.db.collection.bind(backend.db),
     runTransaction: trabalho => backend.db.runTransaction(async tx => {
       await trabalho(tx);
       throw new Error('Fixture: transação abortada antes do commit');
@@ -236,7 +237,7 @@ test('Serviço não físico exige execução registrada e erro antes do commit n
   assert.equal(await lerOrdem(p.id), undefined);
   assert.equal((await backend.db.doc(`cotacoes/${p.id}`).get()).data().status, 'orcamento');
   assert.equal((await chamar(gestor, corpo)).status, 200);
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 1 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
   await ok(motorista, 'iniciar', p.id, { rev: 2 });
   assert.equal((await chamar(motorista, comando('coletar', p.id, { rev: 3, chave: nota(5) }))).status, 409);
   assert.equal((await chamar(motorista, comando('concluir', p.id, { rev: 3, nota: '   ' }))).status, 400);
@@ -249,7 +250,7 @@ test('Comprovante concorrente com reatribuição respeita a posse e preserva a a
   const p = await cotacao();
   const chave = nota(6);
   await ok(gestor, 'aprovar', p.id, { modo: 'entregas', meta: 2, prazo });
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 1 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
   await ok(motorista, 'iniciar', p.id, { rev: 2 });
   await ok(motorista, 'coletar', p.id, { chave, rev: 3 });
   const [troca, registro] = await Promise.all([
@@ -277,7 +278,7 @@ test('Agendamento legado migra e reverte com o mesmo ID antes da execução, sem
   await updateDoc(ref, { status: 'agendado', agendadoPara: '2030-03-01T12:00', etapaEm: serverTimestamp() });
   const primeira = await ok(gestor, 'aprovar', p.id, { modo: 'servico', meta: 0, prazo });
   assert.equal(primeira.id, p.id);
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 1 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
   await ok(gestor, 'desvincular', p.id, { motivo: 'Retomar a programação anterior', rev: 2 });
   const legado = (await getDocFromServer(ref)).data();
   assert.equal(legado.status, 'agendado');
@@ -287,7 +288,7 @@ test('Agendamento legado migra e reverte com o mesmo ID antes da execução, sem
   const nova = await ok(gestor, 'aprovar', p.id, { modo: 'servico', meta: 0, prazo });
   assert.equal(nova.id, p.id);
   assert.equal(nova.rev, 4);
-  await ok(gestor, 'atribuir', p.id, { uid: motorista.uid, rev: 4 });
+  await ok(gestor, 'liberar', p.id, { uid: motorista.uid, rev: 4, motivo: 'Fixture urgente' });
   await ok(motorista, 'iniciar', p.id, { rev: 5 });
   assert.equal((await chamar(gestor, comando('desvincular', p.id, { motivo: 'Tarde demais', rev: 6 }))).status, 409);
   assert.equal((await backend.db.collection('ordens').doc(p.id).collection('eventos').get()).size, 6);
@@ -398,7 +399,7 @@ test('Entregas concorrentes preservam a atribuição, recuperam falha parcial de
   const { PDFDocument } = await import('pdf-lib');
   const p = await cotacao();
   await ok(gestor, 'aprovar', p.id, { modo: 'entregas', meta: 2, prazo });
-  await ok(gestor, 'atribuir', p.id, { rev: 1, uid: motorista.uid });
+  await ok(gestor, 'liberar', p.id, { rev: 1, uid: motorista.uid, motivo: 'Fixture urgente' });
   await ok(motorista, 'iniciar', p.id, { rev: 2 });
   await ok(motorista, 'coletar', p.id, { rev: 3, chave: nota(51) });
   await ok(motorista, 'coletar', p.id, { rev: 4, chave: nota(52) });
@@ -453,7 +454,7 @@ test('Rotas manuais e pendências respeitam versões, isolamento e deduplicaçã
   const filtro = { dia: prazo.slice(0, 10), uid: motorista.uid, regiao: 'Região sintética' };
   for (const ordem of [p, q]) {
     await ok(gestor, 'aprovar', ordem.id, { modo: 'entregas', meta: 1, prazo });
-    await ok(gestor, 'atribuir', ordem.id, { rev: 1, uid: motorista.uid });
+    await ok(gestor, 'liberar', ordem.id, { rev: 1, uid: motorista.uid, motivo: 'Fixture urgente' });
     await ok(gestor, 'reagendar', ordem.id, { rev: 2, prazo, regiao: filtro.regiao });
   }
   assert.equal((await enviar(motorista, { acao: 'listar', ...filtro })).status, 403);
@@ -486,35 +487,100 @@ test('Rotas manuais e pendências respeitam versões, isolamento e deduplicaçã
   assert.equal(chamados.filter(([id, tipo]) => id === p.id && tipo === 'atraso').length, 1);
 });
 
-test('Ordem nasce atribuída, o dono encerra ou reabre depois de cancelar, e corrige o valor cobrado', async () => {
-  // Aprovar já com o responsável: um passo só, sem ordem órfã sem responsável.
+test('Ordem nasce na conferência do escritório, vai para aprovação, pode ser devolvida e só então é liberada', async () => {
+  const triagista = await cliente('integracao-triagista', { funcao: 'Auxiliar administrativo' });
+  const ajudante = await cliente('integracao-ajudante', { funcao: 'Ajudante' });
   const a = await cotacao();
-  assert.equal((await chamar(gestor, comando('aprovar', a.id, { modo: 'servico', meta: 0, prazo, uid: bloqueado.uid }))).status, 409);
-  assert.equal(await lerOrdem(a.id), undefined);
-  await ok(gestor, 'aprovar', a.id, { modo: 'servico', meta: 0, prazo, uid: motorista.uid });
+  await ok(gestor, 'aprovar', a.id, { modo: 'entregas', meta: 1, prazo });
   const nascida = await lerOrdem(a.id);
-  assert.equal(nascida.status, 'atribuida');
-  assert.equal(nascida.responsavelUid, motorista.uid);
-  assert.equal(nascida.rev, 1);
-  const caixa = await backend.db.doc(`avisosEquipe/${motorista.uid}/ordens/${a.id}`).get();
-  assert.equal(caixa.data().tipo, 'atribuicao');
-  const abertas = await getDocsFromServer(query(collection(gestor.db, 'ordens'), where('responsavelUid', '==', motorista.uid),
-    where('status', 'in', ['pendente', 'atribuida', 'em_execucao'])));
-  assert.ok(abertas.docs.some(d => d.id === a.id));
+  assert.equal(nascida.status, 'triagem');
+  assert.equal(nascida.responsavelUid, triagista.uid, 'o escritório recebe a conferência automaticamente');
+  assert.equal(nascida.cliente.nome, 'Cliente interno');
+  assert.equal((await backend.db.doc(`avisosEquipe/${triagista.uid}/ordens/${a.id}`).get()).data().tipo, 'triagem');
+  assert.equal((await backend.db.doc(`cotacoes/${a.id}`).get()).data().status, 'agendado');
+  // O escritório lê a própria ordem; o motorista ainda não.
+  assert.ok((await getDocFromServer(doc(triagista.db, 'ordens', a.id))).exists());
+  await assert.rejects(getDocFromServer(doc(motorista.db, 'ordens', a.id)), { code: 'permission-denied' });
+  // Execução não confere, escritório não executa.
+  assert.equal((await chamar(gestor, comando('atribuir', a.id, { uid: motorista.uid, rev: 1 }))).status, 409);
+  assert.equal((await chamar(motorista, comando('enviar', a.id, { itens: [nota(20)], conferencia: { cliente: true, rota: true, itens: true }, rev: 1 }))).status, 403);
+  const conferencia = { cliente: true, rota: true, itens: true };
+  assert.equal((await chamar(triagista, comando('enviar', a.id, { itens: [nota(20)], conferencia: { ...conferencia, rota: false }, rev: 1 }))).status, 400);
+  assert.equal((await chamar(triagista, comando('enviar', a.id, { itens: [], conferencia, rev: 1 }))).status, 400);
+  await ok(triagista, 'enviar', a.id, { itens: [nota(20)], conferencia, rev: 1 });
+  let o = await lerOrdem(a.id);
+  assert.equal(o.status, 'aprovacao');
+  assert.equal(o.responsavelUid, null);
+  assert.equal(o.triagistaUid, triagista.uid);
+  assert.deepEqual(o.itensPrevistos.map(i => i.chave), [nota(20)]);
+  assert.ok(o.marcos.triadaEm.toMillis() > 0);
+  await assert.rejects(getDocFromServer(doc(triagista.db, 'ordens', a.id)), { code: 'permission-denied' });
+  // Só a Gestão aprova ou devolve; devolver exige motivo e volta para quem conferiu.
+  assert.equal((await chamar(triagista, comando('liberar', a.id, { uid: motorista.uid, rev: 2 }))).status, 403);
+  assert.equal((await chamar(gestor, comando('devolver', a.id, { motivo: '', rev: 2 }))).status, 400);
+  await ok(gestor, 'devolver', a.id, { motivo: 'Falta a segunda nota', rev: 2 });
+  o = await lerOrdem(a.id);
+  assert.equal(o.status, 'triagem');
+  assert.equal(o.responsavelUid, triagista.uid);
+  assert.equal(o.devolucoes, 1);
+  assert.equal(o.ultimaDevolucao.motivo, 'Falta a segunda nota');
+  assert.equal((await backend.db.doc(`avisosEquipe/${triagista.uid}/ordens/${a.id}`).get()).data().tipo, 'devolucao');
+  await ok(triagista, 'enviar', a.id, { itens: [nota(20), nota(21)], conferencia, rev: 3 });
+  assert.equal((await chamar(gestor, comando('liberar', a.id, { uid: triagista.uid, rev: 4 }))).status, 409);
+  await ok(gestor, 'liberar', a.id, { uid: motorista.uid, rev: 4 });
+  o = await lerOrdem(a.id);
+  assert.equal(o.status, 'liberada');
+  assert.equal(o.meta, 2);
+  assert.equal(o.motoristaUid, motorista.uid);
+  assert.equal(o.override, false);
+  assert.ok(o.marcos.aprovadaEm.toMillis() > 0);
+  assert.equal((await backend.db.doc(`avisosEquipe/${motorista.uid}/ordens/${a.id}`).get()).data().tipo, 'atribuicao');
+  // O motorista bipa só as notas conferidas.
+  await ok(motorista, 'iniciar', a.id, { rev: 5 });
+  assert.equal((await chamar(motorista, comando('coletar', a.id, { chave: nota(22), rev: 6 }))).status, 409);
+  await ok(motorista, 'coletar', a.id, { chave: nota(20), rev: 6 });
+  // O cliente não vê a conferência nem a devolução.
+  const visto = await (await acompanharPedido({ protocolo: a.protocolo, token: a.token }, '192.0.2.77')).json();
+  assert.deepEqual(visto.etapas.map(e => e.status), ['nova', 'triagem', 'liberada', 'em_execucao']);
+  const tipos = (await backend.db.collection(`ordens/${a.id}/eventos`).orderBy('rev').get()).docs.map(d => d.data().tipo);
+  assert.deepEqual(tipos, ['aprovar', 'enviar', 'devolver', 'enviar', 'liberar', 'iniciar', 'coletar']);
 
-  // O funcionário não encerra pelo dono; o dono encerra uma ordem que não fechou sozinha.
-  assert.equal((await chamar(motorista, comando('encerrar', a.id, { nota: 'x', rev: 1 }))).status, 403);
-  assert.equal((await chamar(gestor, comando('encerrar', a.id, { nota: '', rev: 1 }))).status, 400);
-  await ok(gestor, 'encerrar', a.id, { nota: 'Serviço feito, funcionário esqueceu de concluir', rev: 1 });
+  // Override de urgência: pula a conferência, com motivo; Mão de obra pode ir para o ajudante.
+  const b = await cotacao();
+  await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo });
+  assert.equal((await chamar(gestor, comando('liberar', b.id, { uid: ajudante.uid, rev: 1 }))).status, 400);
+  await ok(gestor, 'liberar', b.id, { uid: ajudante.uid, rev: 1, motivo: 'Cliente pediu para hoje' });
+  o = await lerOrdem(b.id);
+  assert.equal(o.status, 'liberada');
+  assert.equal(o.override, true);
+  assert.equal(o.overrideMotivo, 'Cliente pediu para hoje');
+
+  // A Gestão desliga a conferência de alguém: as próximas ordens ficam sem conferente (Gestão escolhe).
+  const { definirTriagem } = await import('../netlify/functions/equipe-triagem.mjs');
+  assert.deepEqual(await definirTriagem(backend, { uid: triagista.uid, podeTriar: false }), { uid: triagista.uid, podeTriar: false });
+  await assert.rejects(definirTriagem(backend, { uid: triagista.uid, podeTriar: 'sim' }), { status: 400 });
+  const c = await cotacao();
+  await ok(gestor, 'aprovar', c.id, { modo: 'servico', meta: 0, prazo });
+  assert.equal((await lerOrdem(c.id)).responsavelUid, null);
+  await definirTriagem(backend, { uid: triagista.uid, podeTriar: true });
+  await ok(gestor, 'atribuir', c.id, { uid: triagista.uid, rev: 1 });
+  assert.equal((await lerOrdem(c.id)).triagistaUid, triagista.uid);
+});
+
+test('Dono encerra ordem que não fechou sozinha, reabre depois de cancelar e corrige o valor cobrado', async () => {
+  const a = await cotacao();
+  await ok(gestor, 'aprovar', a.id, { modo: 'servico', meta: 0, prazo });
+  await ok(gestor, 'liberar', a.id, { uid: motorista.uid, rev: 1, motivo: 'Fixture urgente' });
+  assert.equal((await chamar(motorista, comando('encerrar', a.id, { nota: 'x', rev: 2 }))).status, 403);
+  assert.equal((await chamar(gestor, comando('encerrar', a.id, { nota: '', rev: 2 }))).status, 400);
+  await ok(gestor, 'encerrar', a.id, { nota: 'Serviço feito, funcionário esqueceu de concluir', rev: 2 });
   assert.equal((await lerOrdem(a.id)).status, 'concluida');
   assert.equal((await backend.db.doc(`cotacoes/${a.id}`).get()).data().status, 'concluida');
-  // Com ordem vinculada, o dono ainda corrige o valor cobrado, mas não a etapa.
   const refA = doc(gestor.db, 'cotacoes', a.id);
   await updateDoc(refA, { valor: 350 });
   assert.equal((await backend.db.doc(`cotacoes/${a.id}`).get()).data().valor, 350);
   await assert.rejects(updateDoc(refA, { status: 'cancelada', etapaEm: serverTimestamp() }), { code: 'permission-denied' });
 
-  // Cancelada por engano: reabre e aprova uma ordem nova.
   const b = await cotacao();
   await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo });
   assert.equal((await chamar(gestor, comando('reabrir', b.id, { motivo: 'cedo demais', rev: 1 }))).status, 409);
@@ -524,7 +590,7 @@ test('Ordem nasce atribuída, o dono encerra ou reabre depois de cancelar, e cor
   const reaberto = (await backend.db.doc(`cotacoes/${b.id}`).get()).data();
   assert.equal(reaberto.status, 'orcamento');
   assert.equal(reaberto.ordemId, undefined);
-  const refeita = await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo, uid: motorista.uid });
-  assert.equal(refeita.status, 'atribuida');
+  const refeita = await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo });
+  assert.equal(refeita.status, 'triagem');
   assert.equal((await backend.db.doc(`cotacoes/${b.id}`).get()).data().ordemId, b.id);
 });

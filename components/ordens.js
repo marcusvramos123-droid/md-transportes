@@ -2,6 +2,7 @@ import { apiAdministrativa } from '../operacao.js';
 import { escaparHTML as esc } from '../utils/dom.js';
 import { protocoloDoId } from '../utils/format.js';
 import { repositorioOrdens, SITUACOES_ORDEM } from '../services/ordens.js';
+import { deCampo, ORDENS_ABERTAS, podeTriar } from '../utils/papeis.js';
 
 const classeBotao = 'md-button';
 const campo = 'field mt-1 block';
@@ -30,6 +31,14 @@ const erros = {
   'ordem-nao-atribuida': 'A tarefa ainda não foi atribuída a você.',
   'entrega-indisponivel': 'Esta entrega não está mais disponível. Abra a tarefa de novo.',
   'ordem-fora-de-execucao': 'Inicie a tarefa antes de registrar.',
+  'responsavel-funcao': 'Essa pessoa não faz essa etapa (conferência é do escritório; execução é de motorista/ajudante).',
+  'ordem-na-aprovacao': 'A ordem está esperando a sua aprovação: aprove (liberando para alguém) ou devolva.',
+  'ordem-fora-da-triagem': 'Esta ordem já saiu da conferência.',
+  'ordem-fora-da-aprovacao': 'Esta ordem não está aguardando aprovação.',
+  'ordem-ja-liberada': 'Esta ordem já foi liberada.',
+  conferencia: 'Marque os três itens da conferência antes de enviar.',
+  itens: 'Confira as chaves das notas: 44 números cada, sem repetir, até 20 notas.',
+  'nota-fora-da-lista': 'Esta nota não está na lista conferida pelo escritório. Fale com a Gestão.',
   'prazo-manaus': 'Informe uma data e hora válidas em Manaus.',
   comprovante: 'Confira o recebedor e as fotos do comprovante.',
   'migracao-em-execucao': 'A migração só pode ser desfeita antes do início da execução.',
@@ -41,7 +50,8 @@ const erros = {
 const FUNCAO_DO_SERVICO = [
   [/coleta|entrega/i, /motorista de carro leve/i],
   [/viagem|frete|transporte/i, /caminh[aã]o/i],
-  [/carga|descarga|m[aã]o de obra/i, /motorista/i]
+  [/m[aã]o de obra/i, /ajudante/i],
+  [/carga|descarga/i, /motorista/i]
 ];
 export function funcaoAtende(servico, funcao, veiculo = '') {
   // O veículo que o cliente escolheu manda mais que o tipo de serviço.
@@ -114,41 +124,69 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     };
   }
 
+  const comQuem = o => o.status === 'aprovacao' ? 'Gestão' : o.responsavelNome || (encerrada(o) ? o.motoristaNome || '—' : 'Sem responsável');
   function cards(registros, vazio = 'Nenhuma ordem neste estado.') {
     return registros.length ? `<ul class="mt-3 space-y-2">${registros.map(o => `<li class="md-card">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div><p class="font-bold">${esc(o.servico)} · ${esc(protocoloDoId(o.id))}</p>
-        <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600"><span class="md-badge" data-estado="${esc(o.status === 'concluida' ? 'confirmado' : o.status)}">${esc(titulo(o))}</span><span>${esc(o.responsavelNome || 'Sem responsável')}</span></p>
+        <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600"><span class="md-badge" data-estado="${esc(o.status === 'concluida' ? 'confirmado' : o.status)}">${esc(titulo(o))}</span><span>${esc(comQuem(o))}</span>${o.override ? '<span class="text-xs font-semibold text-red-700">liberada direto</span>' : ''}${o.devolucoes ? `<span class="text-xs text-slate-500">${o.devolucoes}× devolvida</span>` : ''}</p>
+        ${gestor && (o.triagistaNome || o.motoristaNome) ? `<p class="text-xs text-slate-500">${o.triagistaNome ? 'Conferência: ' + esc(o.triagistaNome) : ''}${o.triagistaNome && o.motoristaNome ? ' · ' : ''}${o.motoristaNome ? 'Execução: ' + esc(o.motoristaNome) : ''}</p>` : ''}
         <p class="text-sm text-slate-600">${esc(prazo(o))}${o.modo === 'entregas' ? ` · ${o.entregues}/${o.meta} entregas` : ''}</p></div>
         <button type="button" data-abrir-ordem="${esc(o.id)}" class="${classeBotao}">Abrir ordem</button>
       </div></li>`).join('')}</ul>` : `<p class="md-empty mt-3 text-sm">${vazio}</p>`;
   }
   // Na lista do funcionário: abertas primeiro (atribuída e em execução), por prazo.
-  const ordemTarefa = { em_execucao: 0, atribuida: 1, pendente: 2, concluida: 3, cancelada: 4 };
+  const ordemTarefa = { em_execucao: 0, liberada: 1, triagem: 1, aprovacao: 2, concluida: 3, cancelada: 4 };
   const ordenarTarefas = lista => [...lista].sort((a, b) => (ordemTarefa[a.status] ?? 5) - (ordemTarefa[b.status] ?? 5) ||
     String(a.prazo || '').localeCompare(String(b.prazo || '')));
 
-  function lista(destino, uid) {
-    destino.innerHTML = `<div class="p-3">${label('Filtrar por estado', `<select data-filtro-ordens class="${campo}">${uid ? '<option value="abertas" selected>Abertas</option>' : ''}<option value="">Todos</option>
-      ${estados.map(([valor, rotulo]) => `<option value="${valor}">${rotulo}</option>`).join('')}</select>`)}
+  function lista(destino, uid, filtroInicial = '') {
+    // Gestão: "Abertas" (todas as fases, tempo real) e cada fase saem da mesma escuta; encerradas sob demanda.
+    const aberta = v => !v || ORDENS_ABERTAS.includes(v);
+    destino.innerHTML = `<div class="p-3"><div class="grid gap-2 sm:grid-cols-2">${label('Fase', `<select data-filtro-ordens class="${campo}">${uid
+      ? '<option value="abertas" selected>Abertas</option><option value="">Todas</option>'
+      : '<option value="">Abertas (todas as fases)</option>'}
+      ${estados.map(([valor, rotulo]) => `<option value="${valor}" ${valor === filtroInicial ? 'selected' : ''}>${rotulo}</option>`).join('')}</select>`)}
+      ${uid ? '' : label('Pessoa', `<select data-filtro-pessoa class="${campo}"><option value="">Todas as pessoas</option></select>`)}</div>
       <p role="status" data-lista-aviso class="md-feedback mt-2">Carregando ordens…</p><div data-lista-cards></div>
       <button type="button" data-mais-ordens class="hidden mt-3 ${classeBotao}">Mostrar ordens anteriores</button></div>`;
     const filtro = destino.querySelector('[data-filtro-ordens]');
+    const pessoa = destino.querySelector('[data-filtro-pessoa]');
     const resultados = destino.querySelector('[data-lista-cards]');
     const aviso = destino.querySelector('[data-lista-aviso]');
     const mais = destino.querySelector('[data-mais-ordens]');
-    let atuais = [], maximo = 50, ciclo = 0, parar;
+    let atuais = [], maximo = 50, ciclo = 0, parar, consultaAtual = null;
+    if (pessoa) void repo.equipe().then(lista => {
+      pessoa.insertAdjacentHTML('beforeend', lista.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+        .map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join(''));
+    }).catch(() => {});
     function render() {
-      resultados.innerHTML = uid
-        ? cards(ordenarTarefas(atuais.filter(o => !filtro.value || (filtro.value === 'abertas' ? !encerrada(o) : o.status === filtro.value))),
-          filtro.value === 'abertas' ? 'Nenhuma tarefa aberta para você agora.' : 'Nenhuma tarefa neste estado.')
-        : cards(atuais);
-      mais.classList.toggle('hidden', !!uid || atuais.length < maximo);
+      if (uid) {
+        resultados.innerHTML = cards(ordenarTarefas(atuais.filter(o => !filtro.value || (filtro.value === 'abertas' ? !encerrada(o) : o.status === filtro.value))),
+          filtro.value === 'abertas' ? 'Nenhuma tarefa aberta para você agora.' : 'Nenhuma tarefa neste estado.');
+        mais.classList.add('hidden');
+        return;
+      }
+      const quem = pessoa?.value;
+      const visiveis = atuais.filter(o => (!filtro.value || o.status === filtro.value) &&
+        (!quem || [o.responsavelUid, o.triagistaUid, o.motoristaUid].includes(quem)));
+      // Contagem por fase no próprio seletor (mesma escuta, sem leitura extra).
+      if (aberta(filtro.value)) {
+        for (const opt of filtro.options) {
+          if (!ORDENS_ABERTAS.includes(opt.value)) continue;
+          opt.textContent = `${SITUACOES_ORDEM[opt.value]} (${atuais.filter(o => o.status === opt.value).length})`;
+        }
+      }
+      resultados.innerHTML = cards(visiveis, filtro.value === 'aprovacao' ? 'Nenhuma ordem aguardando a sua aprovação.' : 'Nenhuma ordem aqui.');
+      mais.classList.toggle('hidden', aberta(filtro.value) || atuais.length < maximo);
     }
     function iniciar() {
+      const chave = uid ? 'tarefas' : aberta(filtro.value) ? 'abertas' : filtro.value + '/' + maximo;
+      if (chave === consultaAtual && parar) { render(); return; }
       parar?.();
+      consultaAtual = chave;
       const consulta = ++ciclo;
-      parar = repo.observar(uid, filtro.value, maximo, ordens => {
+      parar = repo.observar(uid, uid || aberta(filtro.value) ? '' : filtro.value, maximo, ordens => {
         if (consulta !== ciclo) return;
         atuais = ordens;
         delete aviso.dataset.estado;
@@ -165,23 +203,53 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     filtro.addEventListener('change', () => {
       if (uid) { render(); return; }
       maximo = 50;
-      aviso.textContent = 'Carregando ordens…';
-      resultados.replaceChildren();
-      mais.classList.add('hidden');
       iniciar();
     });
+    pessoa?.addEventListener('change', render);
     mais.addEventListener('click', () => { maximo += 50; iniciar(); });
     iniciar();
-    return () => { ciclo++; parar?.(); };
+    return () => { ciclo++; parar?.(); consultaAtual = null; };
   }
 
-  function listaGestao() {
+  function listaGestao(filtroInicial = '') {
     if (!auth.currentUser) return;
     const tela = abrir('Ordens de serviço');
-    desligarLista = lista(tela.conteudo, null);
+    desligarLista = lista(tela.conteudo, null, filtroInicial);
   }
 
-  function formsGestao(o, equipe) {
+  const opcoesPessoas = (lista, atual, sugerido) => lista
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+    .map(p => `<option value="${esc(p.id)}" ${p.id === sugerido ? 'selected' : ''}>${esc(p.nome)}${p.funcao ? ' · ' + esc(p.funcao) : ''}${p.id === sugerido ? ' (sugerido)' : ''}</option>`).join('');
+  const selectExecutor = (equipe, sugerido) => label('Quem executa (motorista / ajudante)', `<select name="uid" required class="${campo}"><option value="">Selecione</option>
+    ${opcoesPessoas(equipe.filter(deCampo), null, sugerido)}</select>`);
+  const cancelarForm = () => `<details class="mt-3"><summary class="cursor-pointer font-semibold text-red-700">Cancelar ordem</summary>
+    <p class="mt-2 text-sm text-slate-600">O pedido do cliente também fica cancelado. Se foi engano, depois dá para reabrir.</p>
+    ${form('cancelar', textoLongo('motivo', 'Motivo do cancelamento'), 'Confirmar cancelamento')}</details>`;
+  const reagendarForm = o => form('reagendar', inputPrazo(o.prazo) +
+    label('Região', `<input class="${campo}" name="regiao" maxlength="45" value="${esc(o.regiao || '')}">`), 'Salvar prazo e região');
+
+  function formsGestao(o, equipe, sugerido) {
+    if (o.status === 'triagem') {
+      return [
+        `<p class="mt-3 text-sm text-slate-600">${o.responsavelNome ? `Com <b>${esc(o.responsavelNome)}</b> para conferir cliente, rota e notas.`
+          : 'Ninguém do escritório com conferência ligada: escolha quem confere ou libere direto.'}</p>`,
+        form('atribuir', label('Quem confere', `<select name="uid" required class="${campo}"><option value="">Selecione</option>
+          ${opcoesPessoas(equipe.filter(p => podeTriar(p) && p.id !== o.responsavelUid))}</select>`), o.responsavelUid ? 'Trocar quem confere' : 'Enviar para conferência'),
+        `<details class="mt-3"><summary class="cursor-pointer font-semibold text-red-700">Liberar direto (urgência, pula a conferência)</summary>
+          ${form('liberar', selectExecutor(equipe, sugerido) + textoLongo('motivo', 'Motivo da urgência (fica no histórico)'), 'Liberar agora')}</details>`,
+        reagendarForm(o), cancelarForm()
+      ].join('');
+    }
+    if (o.status === 'aprovacao') {
+      return [
+        `<div class="${bloco}"><p class="font-bold">Conferido por ${esc(o.triagistaNome || 'escritório')}</p>
+          <p class="text-sm">Cliente, rota e lista de notas conferidos.${o.modo === 'entregas' ? ` ${o.itensPrevistos?.length || 0} nota(s) previstas.` : ''}</p></div>`,
+        form('liberar', selectExecutor(equipe, sugerido), 'Aprovar e liberar'),
+        `<details class="mt-3"><summary class="cursor-pointer font-semibold">Devolver para conferência</summary>
+          ${form('devolver', textoLongo('motivo', 'O que precisa ser corrigido'), 'Devolver')}</details>`,
+        reagendarForm(o), cancelarForm()
+      ].join('');
+    }
     if (o.status === 'cancelada' && !o.revertida && !o.coletadas) {
       return `<details class="mt-3"><summary class="cursor-pointer font-semibold">Reabrir pedido</summary>
         <p class="mt-2 text-sm text-slate-600">O pedido volta para "Orçamento enviado" e você pode aprovar uma ordem nova.</p>
@@ -190,25 +258,34 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     if (encerrada(o)) return '';
     return [
       form('atribuir', label('Funcionário ativo', `<select name="uid" required class="${campo}"><option value="">Selecione</option>
-        ${equipe.filter(p => !p.provisionando && p.id !== o.responsavelUid && !/administrativ|escrit[oó]rio/i.test(String(p.funcao || '')))
-          .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>`),
-      o.responsavelUid ? 'Reatribuir' : 'Atribuir'),
-      form('reagendar', inputPrazo(o.prazo) +
-        label('Região', `<input class="${campo}" name="regiao" maxlength="45" value="${esc(o.regiao || '')}">`), 'Salvar prazo e região'),
+        ${opcoesPessoas(equipe.filter(p => deCampo(p) && p.id !== o.responsavelUid))}</select>`), 'Trocar quem executa'),
+      reagendarForm(o),
       `<details class="mt-3"><summary class="cursor-pointer font-semibold">Encerrar ordem (serviço já terminou)</summary>
         <p class="mt-2 text-sm text-slate-600">Use quando o serviço foi feito mas a ordem não fechou sozinha (menos notas que o previsto ou o funcionário não concluiu). O pedido passa para Entregue.</p>
         ${form('encerrar', textoLongo('nota', 'Resumo do que foi feito'), 'Encerrar como concluída')}</details>`,
-      `<details class="mt-3"><summary class="cursor-pointer font-semibold text-red-700">Cancelar ordem</summary>
-        <p class="mt-2 text-sm text-slate-600">O pedido do cliente também fica cancelado. Se foi engano, depois dá para reabrir.</p>
-        ${form('cancelar', textoLongo('motivo', 'Motivo do cancelamento'), 'Confirmar cancelamento')}</details>`,
-      o.migracao && ['pendente', 'atribuida'].includes(o.status)
+      cancelarForm(),
+      o.migracao && o.status === 'liberada'
         ? `<details class="mt-3"><summary class="cursor-pointer font-semibold">Desfazer vínculo legado</summary>
            ${form('desvincular', textoLongo('motivo', 'Motivo da reversão'), 'Restaurar agendamento anterior')}</details>` : ''
     ].join('');
   }
 
   function formsEquipe(o, notas) {
-    if (o.status === 'atribuida') return form('iniciar', '', 'Iniciar tarefa');
+    if (o.status === 'triagem') {
+      // Conferência do escritório: cliente, rota e a lista de notas que o motorista vai bipar.
+      const devolvida = o.ultimaDevolucao?.motivo
+        ? `<p class="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800"><b>Devolvida pela Gestão:</b> ${esc(o.ultimaDevolucao.motivo)}</p>` : '';
+      const lista = (o.itensPrevistos || []).map(i => i.chave).join('\n');
+      const caixa = (nome, texto) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="${nome}" required> ${texto}</label>`;
+      return devolvida + form('enviar', `<p class="font-bold">Conferência</p>
+        ${caixa('c_cliente', 'Dados do cliente conferidos (nome, contato)')}
+        ${caixa('c_rota', 'Rota e endereços conferidos (origem, destino, direção)')}
+        ${caixa('c_itens', o.modo === 'entregas' ? 'Lista de notas fiscais conferida' : 'Serviço e quantidades conferidos')}
+        ${o.modo === 'entregas' ? label('Notas fiscais que o motorista vai bipar (uma chave de 44 números por linha)',
+          `<textarea class="${campo}" name="itens" rows="4" inputmode="numeric" required>${esc(lista)}</textarea>`) + escanear('itens') : ''}`,
+      'Enviar para aprovação');
+    }
+    if (o.status === 'liberada') return form('iniciar', '', 'Iniciar tarefa');
     if (o.status !== 'em_execucao') return '';
     const andamento = form('atualizar', textoLongo('nota', 'Atualização operacional'), 'Salvar atualização');
     if (o.modo === 'servico') return andamento + form('concluir', textoLongo('nota', 'Resumo da execução'), 'Concluir serviço');
@@ -233,9 +310,15 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
   function resumo(o, notas) {
     return `<div class="${bloco}">
       <p class="font-bold">${esc(o.servico)} · ${esc(titulo(o))}</p>
-      <p>Prazo: ${esc(prazo(o))}</p><p>Responsável: ${esc(o.responsavelNome || 'A definir')}</p>
+      <p>Prazo: ${esc(prazo(o))}</p><p>Com: ${esc(comQuem(o))}</p>
+      ${o.cliente?.nome ? `<p>Cliente: ${esc(o.cliente.nome)}${o.cliente.contato ? ' · ' + esc(o.cliente.contato) : ''}</p>` : ''}
       ${o.origem || o.destino ? `<p>Rota: ${esc(o.origem)} → ${esc(o.destino)}</p>` : ''}
+      ${Object.entries(o.detalhes || {}).map(([k, v]) => `<p class="text-sm"><span class="text-slate-500">${esc(k)}:</span> ${esc(v)}</p>`).join('')}
       ${o.descricao ? `<p class="whitespace-pre-wrap">${esc(o.descricao)}</p>` : ''}
+      ${o.itensPrevistos?.length ? `<p class="text-sm"><b>Notas previstas:</b> ${o.itensPrevistos.map(i => 'NF ' + esc(i.numero)).join(', ')}</p>` : ''}
+      ${gestor ? `<p class="text-xs text-slate-500">${[o.triagistaNome && `Conferência: ${esc(o.triagistaNome)}`, o.motoristaNome && `Execução: ${esc(o.motoristaNome)}`,
+        o.devolucoes && `${o.devolucoes}× devolvida${o.ultimaDevolucao?.motivo ? ' (última: ' + esc(o.ultimaDevolucao.motivo) + ')' : ''}`,
+        o.override && `Liberada direto pela Gestão: ${esc(o.overrideMotivo || '')}`].filter(Boolean).join(' · ')}</p>` : ''}
       ${o.status === 'concluida' ? botoesPdf() : ''}
       ${o.ultimaNota ? `<p>Última atualização: ${esc(o.ultimaNota)}</p>` : ''}
       ${o.modo === 'entregas' ? `<p>Progresso: ${o.entregues}/${o.meta} entregas</p>
@@ -251,7 +334,7 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
   // O sistema escolhe sozinho: entre os ativos da função do serviço, quem tem menos ordens abertas.
   async function escolherResponsavel(servico, veiculo) {
     try {
-      const candidatos = (await repo.equipe()).filter(p => !p.provisionando && funcaoAtende(servico, p.funcao, veiculo));
+      const candidatos = (await repo.equipe()).filter(p => deCampo(p) && funcaoAtende(servico, p.funcao, veiculo));
       if (!candidatos.length) return null;
       const cargas = await Promise.all(candidatos.map(p => repo.abertasDe(p.id).catch(() => Infinity)));
       let melhor = null;
@@ -281,6 +364,10 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       aviso('A tarefa deixou de estar disponível para esta conta.');
     };
     let ordem, limiteHistorico = 30, nomes = new Map();
+    const tiposEvento = { aprovar: 'ordem criada', enviar: 'conferida e enviada para aprovação', devolver: 'devolvida para conferência',
+      liberar: 'aprovada e liberada', atribuir: 'responsável alterado', reagendar: 'prazo alterado', iniciar: 'iniciada',
+      atualizar: 'atualização', concluir: 'concluída', encerrar: 'encerrada pela Gestão', cancelar: 'cancelada', reabrir: 'reaberta',
+      coletar: 'nota vinculada', entregar: 'entrega comprovada' };
     const quem = uid => uid === user.uid ? 'você' : (nomes.get(uid) || 'conta ' + String(uid || '').slice(0, 8));
 
     function renderHistorico(registros) {
@@ -288,7 +375,7 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       if (!painel) return;
       painel.innerHTML = registros.length ? `<h3 class="mt-4 font-bold">Histórico operacional</h3>
         <ol class="mt-2 space-y-1">${registros.map(e => `<li class="text-sm">${esc(hora(e.criadoEm))} ·
-          ${esc(e.tipo)} · por ${esc(quem(e.atorUid))}${e.paraUid ? ' · para ' + esc(quem(e.paraUid)) : ''}
+          ${esc(tiposEvento[e.tipo] ? (e.override ? 'liberada direto (urgência)' : tiposEvento[e.tipo]) : e.tipo)} · por ${esc(quem(e.atorUid))}${e.paraUid ? ' · para ' + esc(quem(e.paraUid)) : ''}
           ${e.prazo ? ' · novo prazo: ' + esc(dataPrazo(e.prazo)) : ''}${e.nota ? ' · ' + esc(e.nota) : ''}</li>`).join('')}</ol>
         ${registros.length === limiteHistorico ? `<button type="button" data-mais-historico class="mt-2 ${classeBotao}">Mostrar eventos anteriores</button>` : ''}` : '';
     }
@@ -304,20 +391,12 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           const proposta = await repo.cotacao(id);
           if (!ativa()) return;
           if (!proposta || !['orcamento', 'agendado'].includes(proposta.status)) { aviso('Cotação indisponível para aprovação.'); return; }
-          const auto = await escolherResponsavel(proposta.servico, proposta.detalhes?.['Veículo'] || proposta.detalhes?.['Tipo de veículo']);
-          if (!ativa()) return;
-          conteudo.innerHTML = form('aprovar', `<p>A aprovação cria uma ordem vinculada a esta cotação.</p>
-            <p class="text-sm ${auto ? 'text-emerald-700' : 'text-slate-600'}">${auto
-              ? `Vai automaticamente para <b>${esc(auto.nome)}</b> (${esc(auto.funcao)} · ${auto.abertas} ${auto.abertas === 1 ? 'tarefa aberta' : 'tarefas abertas'}).`
-              : /armazen/i.test(proposta.servico || '')
-                ? 'Armazenamento não tem distribuição automática. Escolha o responsável depois de criar.'
-                : 'Não achei funcionário ativo da função deste serviço. Escolha o responsável depois de criar.'}</p>
+          conteudo.innerHTML = form('aprovar', `<p>A ordem vai primeiro para a <b>conferência do escritório</b> (cliente, rota e notas) e depois volta para você aprovar e liberar ao motorista.</p>
             ${inputPrazo(proposta.agendadoPara || prazoDaCotacao(proposta))}
             ${label('Como o funcionário registra', `<select class="${campo}" name="modo" data-modo-ordem><option value="servico">Sem nota fiscal (conclui com um resumo)</option>
               <option value="entregas">Com notas fiscais (bipa e comprova cada NF)</option></select>`)}
-            <div data-meta-ordem class="hidden">${label('Quantas notas fiscais', `<input class="${campo}" name="meta" type="number" min="1" max="20" value="1">`)}</div>`,
-          'Confirmar aprovação e criar ordem');
-          if (auto) conteudo.querySelector('form').dataset.autoUid = auto.id;
+            <div data-meta-ordem class="hidden">${label('Quantas notas fiscais (o escritório confirma a lista)', `<input class="${campo}" name="meta" type="number" min="1" max="20" value="1">`)}</div>`,
+          'Criar ordem e enviar para conferência');
           conteudo.querySelector('[data-modo-ordem]').addEventListener('change', ev => {
             conteudo.querySelector('[data-meta-ordem]').classList.toggle('hidden', ev.target.value !== 'entregas');
           });
@@ -335,9 +414,13 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           gestor && !encerrada(ordem) ? repo.equipe() : [],
           gestor ? repo.historico(id, limiteHistorico) : []
         ]);
+        // Sugestão de quem executa (pelo serviço e veículo pedido, menor fila) para aprovar/liberar.
+        const sugerido = gestor && ['triagem', 'aprovacao'].includes(ordem.status)
+          ? (await escolherResponsavel(ordem.servico, ordem.detalhes?.['Veículo'] || ordem.detalhes?.['Tipo de veículo']))?.id : null;
+        if (!ativa()) return;
         if (!ativa()) return;
         nomes = new Map(equipe.map(p => [p.id, p.nome]));
-        conteudo.innerHTML = resumo(ordem, notas) + (gestor ? formsGestao(ordem, equipe) +
+        conteudo.innerHTML = resumo(ordem, notas) + (gestor ? formsGestao(ordem, equipe, sugerido) +
           '<div data-historico-ordem></div>' : formsEquipe(ordem, notas));
         if (gestor) renderHistorico(historico);
         aviso('');
@@ -392,7 +475,9 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
         el.close();
         try {
           const chave = await scanner();
-          if (ativa() && chave) f.elements[alvo.dataset.scanOrdem].value = chave;
+          const destino = f.elements[alvo.dataset.scanOrdem];
+          // Na lista da conferência cada leitura entra numa linha nova.
+          if (ativa() && chave) destino.value = destino.tagName === 'TEXTAREA' && destino.value.trim() ? destino.value.trimEnd() + '\n' + chave : chave;
         } finally {
           if (dialogo === el) el.showModal();
           delete el.dataset.suspenso;
@@ -409,14 +494,16 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       ev.preventDefault();
       const f = ev.target, acao = f.dataset.operacaoOrdem;
       if (!acao || !ativa() || f.dataset.enviando) return;
-      const dados = Object.fromEntries(new FormData(f));
+      let dados = Object.fromEntries(new FormData(f));
       const botao = f.querySelector('button:not([type="button"])');
       f.dataset.enviando = '1';
       botao.disabled = true;
       try {
-        if (acao === 'aprovar') {
-          dados.meta = dados.modo === 'entregas' ? Number(dados.meta) : 0;
-          if (f.dataset.autoUid) dados.uid = f.dataset.autoUid;
+        if (acao === 'aprovar') dados.meta = dados.modo === 'entregas' ? Number(dados.meta) : 0;
+        if (acao === 'enviar') {
+          const chaves = String(dados.itens || '').split(/\s+/).map(c => c.replace(/\D/g, '')).filter(Boolean);
+          if (chaves.some(c => c.length !== 44)) { aviso('Cada chave de nota tem 44 números. Confira a lista.'); return; }
+          dados = { itens: [...new Set(chaves)], conferencia: { cliente: !!dados.c_cliente, rota: !!dados.c_rota, itens: !!dados.c_itens } };
         }
         if (acao === 'entregar') {
           if (dados.confirmacao !== f.dataset.nota) { aviso('A chave não corresponde à nota selecionada.'); return; }
@@ -449,20 +536,25 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
         } else await repo.executar(dadosOperacao);
         if (acao === 'desvincular') origemCotacao = false;
         if (acao === 'reabrir') { if (ativa()) { conteudo.replaceChildren(); aviso('Pedido reaberto. Feche esta janela e toque em "Aprovar e criar ordem" no pedido.'); } return; }
+        if (acao === 'enviar' && !gestor) {
+          // Depois de enviada, a ordem sai da lista de quem conferiu (passa a ser da Gestão).
+          desligarAcesso?.(); desligarAcesso = null;
+          liberada = false;
+          conteudo.replaceChildren();
+          aviso('Enviada para aprovação da Gestão. Obrigado! Ela sai da sua lista.');
+          return;
+        }
         if (!ativa()) return;
         await ler();
-        if (acao === 'aprovar' && ativa()) {
-          aviso(ordem?.responsavelNome ? `Ordem criada e enviada para ${ordem.responsavelNome}.` : 'Ordem criada. Escolha o responsável abaixo.');
-          return;
-        }
-        if (ativa()) aviso(acao === 'encerrar' ? 'Ordem encerrada. O pedido passou para Entregue.' : 'Alteração registrada.');
+        if (!ativa()) return;
+        aviso({
+          aprovar: ordem?.responsavelNome ? `Ordem criada e enviada para a conferência de ${ordem.responsavelNome}.` : 'Ordem criada. Escolha quem confere abaixo, ou libere direto.',
+          enviar: 'Enviada para aprovação da Gestão.',
+          devolver: 'Devolvida para conferência com o seu motivo.',
+          liberar: `Liberada para ${ordem?.responsavelNome || 'execução'}.`,
+          encerrar: 'Ordem encerrada. O pedido passou para Entregue.'
+        }[acao] || 'Alteração registrada.');
       } catch (e) {
-        if (acao === 'aprovar' && e.message === 'responsavel-inativo' && f.dataset.autoUid) {
-          delete f.dataset.autoUid;
-          operacoes.delete(f);
-          if (ativa()) aviso('O funcionário escolhido ficou indisponível. Toque de novo para criar a ordem e escolher o responsável depois.');
-          return;
-        }
         if (ativa()) aviso(erros[e.message] || 'Não foi possível confirmar. Tente novamente com os mesmos dados.');
       } finally {
         botao.disabled = false;
@@ -475,7 +567,7 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
   document.addEventListener('click', ev => {
     const botao = ev.target.closest('[data-abrir-ordem], [data-lista-ordens]');
     if (!botao) return;
-    if (botao.hasAttribute('data-lista-ordens') && gestor) listaGestao();
+    if (botao.hasAttribute('data-lista-ordens') && gestor) listaGestao(botao.dataset.filtroInicial || '');
     else if (botao.dataset.abrirOrdem) void abrirOrdem(botao.dataset.abrirOrdem, botao.hasAttribute('data-origem-cotacao'));
   });
   return { lista, limpar };
