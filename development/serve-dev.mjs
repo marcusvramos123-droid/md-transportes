@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { requireEmulators } from './isolation.mjs';
 import { readSdkAssets, sdkBase } from './browser/sdk-assets.mjs';
-import { servicos, resposta } from '../netlify/functions/_comum.mjs';
+import { servicos } from '../netlify/functions/_comum.mjs';
 import { acompanhar } from '../netlify/functions/acompanhar.mjs';
 import { ordens } from '../netlify/functions/ordens.mjs';
 import { equipeCadastrar } from '../netlify/functions/equipe-cadastrar.mjs';
@@ -13,6 +13,7 @@ import { rotas } from '../netlify/functions/rotas.mjs';
 import { pendenciasOperacionais } from '../netlify/functions/pendencias-operacionais.mjs';
 import { equipeSenha } from '../netlify/functions/equipe-senha.mjs';
 import { equipeTriagem } from '../netlify/functions/equipe-triagem.mjs';
+import { alertaNovoPedido } from '../netlify/functions/alerta-novo-pedido.mjs';
 
 requireEmulators();
 process.env.MD_BACKEND_MODE = 'emulator';
@@ -32,7 +33,8 @@ const handlers = new Map([
   ['/api/orcamentos', orcamentos(local)], ['/api/rotas', rotas(local)],
   ['/api/pendencias-operacionais', pendenciasOperacionais(local)],
   ['/api/equipe-senha', equipeSenha(local)], ['/api/equipe-triagem', equipeTriagem(local)],
-  ['/api/alerta-novo-pedido', () => resposta(200, { ok: true, simulado: true })]
+  // Calcula o preço sugerido pela tabela como em produção; o push é simulado (não sai nada).
+  ['/api/alerta-novo-pedido', alertaNovoPedido(local, async () => async () => {})]
 ]);
 
 // Os módulos verificados referenciam firebase-app.js pelo URL do CDN.
