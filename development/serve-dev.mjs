@@ -11,6 +11,8 @@ import { comprovante } from '../netlify/functions/comprovante.mjs';
 import { orcamentos } from '../netlify/functions/orcamentos.mjs';
 import { rotas } from '../netlify/functions/rotas.mjs';
 import { pendenciasOperacionais } from '../netlify/functions/pendencias-operacionais.mjs';
+import { equipeSenha } from '../netlify/functions/equipe-senha.mjs';
+import { equipeTriagem } from '../netlify/functions/equipe-triagem.mjs';
 
 requireEmulators();
 process.env.MD_BACKEND_MODE = 'emulator';
@@ -29,6 +31,7 @@ const handlers = new Map([
   ['/api/equipe-cadastrar', equipeCadastrar(local)], ['/api/comprovante', comprovante(local)],
   ['/api/orcamentos', orcamentos(local)], ['/api/rotas', rotas(local)],
   ['/api/pendencias-operacionais', pendenciasOperacionais(local)],
+  ['/api/equipe-senha', equipeSenha(local)], ['/api/equipe-triagem', equipeTriagem(local)],
   ['/api/alerta-novo-pedido', () => resposta(200, { ok: true, simulado: true })]
 ]);
 
@@ -44,13 +47,16 @@ const types = {
 };
 const fixture = [
   { uid: 'gestor-demo', email: 'gestor@example.test', emailVerified: true, password: 'senha-demo-local-4173' },
-  { uid: 'equipe-demo', email: 'motorista@equipe.example.test', password: 'senha-demo-local-4173' }
+  { uid: 'equipe-demo', email: 'motorista@equipe.example.test', password: 'senha-demo-local-4173' },
+  { uid: 'escritorio-demo', email: 'escritorio@equipe.example.test', password: 'senha-demo-local-4173' }
 ];
 console.log('Preparando contas sintéticas no Auth Emulator.');
 for (const pessoa of fixture) await backend.auth.createUser(pessoa);
 await backend.auth.setCustomUserClaims('gestor-demo', { mdAdmin: true });
 console.log('Preparando perfil sintético no Firestore Emulator.');
-await backend.db.doc('equipe/equipe-demo').set({ nome: 'Motorista de Demonstração', usuario: 'motorista', ativo: true, funcao: 'Motorista' });
+await backend.db.doc('equipe/equipe-demo').set({ nome: 'Motorista de Demonstração', usuario: 'motorista', ativo: true, funcao: 'Motorista de carro leve' });
+// Escritório: confere as ordens (triagem) antes da aprovação da Gestão.
+await backend.db.doc('equipe/escritorio-demo').set({ nome: 'Escritório de Demonstração', usuario: 'escritorio', ativo: true, funcao: 'Auxiliar administrativo' });
 
 const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
