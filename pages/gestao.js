@@ -247,7 +247,7 @@ if (!firebaseConfigurado()) {
     const ticket = entregues30.length ? entregues30.reduce((t, p) => t + Number(p.valor), 0) / entregues30.length : 0;
     const fatServ = CATALOGO.map(({ opt: s, icon: ic }) => [s, ic, entregues30.filter(p => p.servico === s).reduce((t, p) => t + Number(p.valor), 0)]).filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]);
     const fsMax = Math.max(1, ...fatServ.map(x => x[2]));
-    const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+    const hora = agora.getHours(), saud = hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde';
     const titulo = atencao.length ? `${atencao.length} ${atencao.length > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
       : novos ? `${novos} ${novos > 1 ? 'pedidos novos' : 'pedido novo'} para orçar` : 'Tudo em dia por aqui';
     return `

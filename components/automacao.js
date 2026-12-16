@@ -167,7 +167,9 @@ export function instalarAutomacao(cliente, equipeAtiva) {
       tela.corpo.innerHTML = `<form class="${caixa}">
         ${campo('Data em Manaus', `<input name="dia" type="date" class="${input}" value="${diaOperacional()}" required>`)}
         ${campo('Funcionário', `<select class="${input}" name="uid" required><option value="">Selecione</option>
-          ${equipe.filter(p => !p.provisionando).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>`)}
+          ${equipe.filter(p => !p.provisionando && !/administrativ|escrit[oó]rio/i.test(String(p.funcao || '')))
+            .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+            .map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>`)}
         ${campo('Região (em branco para ordens sem região)', `<input class="${input}" name="regiao" maxlength="45">`)}
         <button class="${botao}">Consultar paradas</button></form><div data-paradas></div>`;
       const alvo = tela.corpo.querySelector('[data-paradas]');
