@@ -9,7 +9,9 @@ const bloco = 'mt-3 space-y-2 rounded-xl bg-mist p-3';
 const estados = Object.entries(SITUACOES_ORDEM);
 const titulo = ordem => SITUACOES_ORDEM[ordem.status] || ordem.status;
 const hora = ts => ts?.toDate?.()?.toLocaleString('pt-BR', { timeZone: 'America/Manaus' }) || '—';
-const prazo = ordem => ordem.prazo ? ordem.prazo.replace('T', ' · ') + ' (Manaus)' : '—';
+// "2026-12-20T08:00" → "20/12/2026 · 08:00"
+const dataPrazo = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(String(v || '')); return m ? `${m[3]}/${m[2]}/${m[1]} · ${m[4]}` : String(v || ''); };
+const prazo = ordem => ordem.prazo ? dataPrazo(ordem.prazo) + ' (Manaus)' : '—';
 const encerrada = ordem => ['concluida', 'cancelada'].includes(ordem.status);
 const erros = {
   'revisao-desatualizada': 'A ordem mudou. Abra novamente para consultar a versão atual.',
@@ -18,7 +20,16 @@ const erros = {
   'ordem-encerrada': 'Esta ordem está encerrada.',
   'responsavel-inativo': 'Selecione um funcionário ativo.',
   'responsavel-ja-atribuido': 'Este funcionário já é o responsável.',
-  'cotacao-nao-aprovavel': 'Envie o orçamento antes de aprovar.',
+  'cotacao-nao-aprovavel': 'Este pedido não pode virar ordem agora: o orçamento precisa ter sido enviado, e o pedido não pode estar cancelado nem já ter ordem.',
+  'ordem-nao-cancelada': 'Só uma ordem cancelada pode ser reaberta.',
+  'ordem-com-notas': 'Esta ordem já tem notas fiscais vinculadas e não pode ser reaberta. Crie um pedido novo.',
+  'nota-operacional': 'Escreva um resumo antes de confirmar.',
+  motivo: 'Escreva o motivo antes de confirmar.',
+  'entregas-pendentes': 'Esta ordem é com notas fiscais: ela conclui sozinha quando todas as entregas forem comprovadas.',
+  'meta-de-notas-atingida': 'Todas as notas previstas já foram vinculadas.',
+  'ordem-nao-atribuida': 'A tarefa ainda não foi atribuída a você.',
+  'entrega-indisponivel': 'Esta entrega não está mais disponível. Abra a tarefa de novo.',
+  'ordem-fora-de-execucao': 'Inicie a tarefa antes de registrar.',
   'prazo-manaus': 'Informe uma data e hora válidas em Manaus.',
   comprovante: 'Confira o recebedor e as fotos do comprovante.',
   'migracao-em-execucao': 'A migração só pode ser desfeita antes do início da execução.',
@@ -32,16 +43,21 @@ const FUNCAO_DO_SERVICO = [
   [/viagem|frete|transporte/i, /caminh[aã]o/i],
   [/carga|descarga|m[aã]o de obra/i, /motorista/i]
 ];
-export function funcaoAtende(servico, funcao) {
+export function funcaoAtende(servico, funcao, veiculo = '') {
+  // O veículo que o cliente escolheu manda mais que o tipo de serviço.
+  const v = String(veiculo || '');
+  if (/truck|toco|carreta|3\/4|caminh/i.test(v)) return /caminh[aã]o/i.test(String(funcao || ''));
+  if (/fiorino|van/i.test(v) && /coleta|entrega|viagem|frete/i.test(String(servico || ''))) return /motorista de carro leve/i.test(String(funcao || ''));
   const regra = FUNCAO_DO_SERVICO.find(([s]) => s.test(String(servico || '')));
   return !!regra && regra[1].test(String(funcao || ''));
 }
-// Prazo = data que o cliente pediu na cotação (08:00 em Manaus), no formato do campo datetime-local.
+// Prazo = data que o cliente pediu na cotação, no horário que ele pediu (ou 08:00 em Manaus).
 export function prazoDaCotacao(cotacao) {
   const d = cotacao?.detalhes || {};
+  const hora = ['Horário de preferência', 'Horário desejado'].map(k => String(d[k] || '').trim()).find(h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h)) || '08:00';
   for (const k of ['Data desejada', 'Data de início', 'Data', 'Data de ida', 'Data de entrada']) {
     const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(d[k] || '').trim());
-    if (m) return `${m[3]}-${m[2]}-${m[1]}T08:00`;
+    if (m) return `${m[3]}-${m[2]}-${m[1]}T${hora}`;
   }
   return '';
 }
@@ -98,18 +114,22 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     };
   }
 
-  function cards(registros) {
+  function cards(registros, vazio = 'Nenhuma ordem neste estado.') {
     return registros.length ? `<ul class="mt-3 space-y-2">${registros.map(o => `<li class="md-card">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div><p class="font-bold">${esc(o.servico)} · ${esc(protocoloDoId(o.id))}</p>
         <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600"><span class="md-badge" data-estado="${esc(o.status === 'concluida' ? 'confirmado' : o.status)}">${esc(titulo(o))}</span><span>${esc(o.responsavelNome || 'Sem responsável')}</span></p>
         <p class="text-sm text-slate-600">${esc(prazo(o))}${o.modo === 'entregas' ? ` · ${o.entregues}/${o.meta} entregas` : ''}</p></div>
         <button type="button" data-abrir-ordem="${esc(o.id)}" class="${classeBotao}">Abrir ordem</button>
-      </div></li>`).join('')}</ul>` : '<p class="md-empty mt-3 text-sm">Nenhuma ordem neste estado.</p>';
+      </div></li>`).join('')}</ul>` : `<p class="md-empty mt-3 text-sm">${vazio}</p>`;
   }
+  // Na lista do funcionário: abertas primeiro (atribuída e em execução), por prazo.
+  const ordemTarefa = { em_execucao: 0, atribuida: 1, pendente: 2, concluida: 3, cancelada: 4 };
+  const ordenarTarefas = lista => [...lista].sort((a, b) => (ordemTarefa[a.status] ?? 5) - (ordemTarefa[b.status] ?? 5) ||
+    String(a.prazo || '').localeCompare(String(b.prazo || '')));
 
   function lista(destino, uid) {
-    destino.innerHTML = `<div class="p-3">${label('Filtrar por estado', `<select data-filtro-ordens class="${campo}"><option value="">Todos</option>
+    destino.innerHTML = `<div class="p-3">${label('Filtrar por estado', `<select data-filtro-ordens class="${campo}">${uid ? '<option value="abertas" selected>Abertas</option>' : ''}<option value="">Todos</option>
       ${estados.map(([valor, rotulo]) => `<option value="${valor}">${rotulo}</option>`).join('')}</select>`)}
       <p role="status" data-lista-aviso class="md-feedback mt-2">Carregando ordens…</p><div data-lista-cards></div>
       <button type="button" data-mais-ordens class="hidden mt-3 ${classeBotao}">Mostrar ordens anteriores</button></div>`;
@@ -119,7 +139,10 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
     const mais = destino.querySelector('[data-mais-ordens]');
     let atuais = [], maximo = 50, ciclo = 0, parar;
     function render() {
-      resultados.innerHTML = cards(uid ? atuais.filter(o => !filtro.value || o.status === filtro.value) : atuais);
+      resultados.innerHTML = uid
+        ? cards(ordenarTarefas(atuais.filter(o => !filtro.value || (filtro.value === 'abertas' ? !encerrada(o) : o.status === filtro.value))),
+          filtro.value === 'abertas' ? 'Nenhuma tarefa aberta para você agora.' : 'Nenhuma tarefa neste estado.')
+        : cards(atuais);
       mais.classList.toggle('hidden', !!uid || atuais.length < maximo);
     }
     function iniciar() {
@@ -159,6 +182,11 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
   }
 
   function formsGestao(o, equipe) {
+    if (o.status === 'cancelada' && !o.revertida && !o.coletadas) {
+      return `<details class="mt-3"><summary class="cursor-pointer font-semibold">Reabrir pedido</summary>
+        <p class="mt-2 text-sm text-slate-600">O pedido volta para "Orçamento enviado" e você pode aprovar uma ordem nova.</p>
+        ${form('reabrir', textoLongo('motivo', 'Motivo da reabertura'), 'Reabrir pedido')}</details>`;
+    }
     if (encerrada(o)) return '';
     return [
       form('atribuir', label('Funcionário ativo', `<select name="uid" required class="${campo}"><option value="">Selecione</option>
@@ -167,7 +195,11 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       o.responsavelUid ? 'Reatribuir' : 'Atribuir'),
       form('reagendar', inputPrazo(o.prazo) +
         label('Região', `<input class="${campo}" name="regiao" maxlength="45" value="${esc(o.regiao || '')}">`), 'Salvar prazo e região'),
+      `<details class="mt-3"><summary class="cursor-pointer font-semibold">Encerrar ordem (serviço já terminou)</summary>
+        <p class="mt-2 text-sm text-slate-600">Use quando o serviço foi feito mas a ordem não fechou sozinha (menos notas que o previsto ou o funcionário não concluiu). O pedido passa para Entregue.</p>
+        ${form('encerrar', textoLongo('nota', 'Resumo do que foi feito'), 'Encerrar como concluída')}</details>`,
       `<details class="mt-3"><summary class="cursor-pointer font-semibold text-red-700">Cancelar ordem</summary>
+        <p class="mt-2 text-sm text-slate-600">O pedido do cliente também fica cancelado. Se foi engano, depois dá para reabrir.</p>
         ${form('cancelar', textoLongo('motivo', 'Motivo do cancelamento'), 'Confirmar cancelamento')}</details>`,
       o.migracao && ['pendente', 'atribuida'].includes(o.status)
         ? `<details class="mt-3"><summary class="cursor-pointer font-semibold">Desfazer vínculo legado</summary>
@@ -217,9 +249,9 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
   }
 
   // O sistema escolhe sozinho: entre os ativos da função do serviço, quem tem menos ordens abertas.
-  async function escolherResponsavel(servico) {
+  async function escolherResponsavel(servico, veiculo) {
     try {
-      const candidatos = (await repo.equipe()).filter(p => !p.provisionando && funcaoAtende(servico, p.funcao));
+      const candidatos = (await repo.equipe()).filter(p => !p.provisionando && funcaoAtende(servico, p.funcao, veiculo));
       if (!candidatos.length) return null;
       const cargas = await Promise.all(candidatos.map(p => repo.abertasDe(p.id).catch(() => Infinity)));
       let melhor = null;
@@ -257,7 +289,7 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       painel.innerHTML = registros.length ? `<h3 class="mt-4 font-bold">Histórico operacional</h3>
         <ol class="mt-2 space-y-1">${registros.map(e => `<li class="text-sm">${esc(hora(e.criadoEm))} ·
           ${esc(e.tipo)} · por ${esc(quem(e.atorUid))}${e.paraUid ? ' · para ' + esc(quem(e.paraUid)) : ''}
-          ${e.prazo ? ' · novo prazo: ' + esc(e.prazo) : ''}${e.nota ? ' · ' + esc(e.nota) : ''}</li>`).join('')}</ol>
+          ${e.prazo ? ' · novo prazo: ' + esc(dataPrazo(e.prazo)) : ''}${e.nota ? ' · ' + esc(e.nota) : ''}</li>`).join('')}</ol>
         ${registros.length === limiteHistorico ? `<button type="button" data-mais-historico class="mt-2 ${classeBotao}">Mostrar eventos anteriores</button>` : ''}` : '';
     }
 
@@ -272,18 +304,23 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           const proposta = await repo.cotacao(id);
           if (!ativa()) return;
           if (!proposta || !['orcamento', 'agendado'].includes(proposta.status)) { aviso('Cotação indisponível para aprovação.'); return; }
-          const auto = await escolherResponsavel(proposta.servico);
+          const auto = await escolherResponsavel(proposta.servico, proposta.detalhes?.['Veículo'] || proposta.detalhes?.['Tipo de veículo']);
           if (!ativa()) return;
           conteudo.innerHTML = form('aprovar', `<p>A aprovação cria uma ordem vinculada a esta cotação.</p>
             <p class="text-sm ${auto ? 'text-emerald-700' : 'text-slate-600'}">${auto
               ? `Vai automaticamente para <b>${esc(auto.nome)}</b> (${esc(auto.funcao)} · ${auto.abertas} ${auto.abertas === 1 ? 'tarefa aberta' : 'tarefas abertas'}).`
-              : 'Nenhum funcionário ativo atende este serviço automaticamente. Escolha o responsável depois de criar.'}</p>
+              : /armazen/i.test(proposta.servico || '')
+                ? 'Armazenamento não tem distribuição automática. Escolha o responsável depois de criar.'
+                : 'Não achei funcionário ativo da função deste serviço. Escolha o responsável depois de criar.'}</p>
             ${inputPrazo(proposta.agendadoPara || prazoDaCotacao(proposta))}
-            ${label('Tipo de execução', `<select class="${campo}" name="modo"><option value="servico">Serviço sem entrega física</option>
-              <option value="entregas">Serviço com entregas</option></select>`)}
-            ${label('Quantidade de entregas, se aplicável', `<input class="${campo}" name="meta" type="number" min="1" max="20" value="1">`)}`,
+            ${label('Como o funcionário registra', `<select class="${campo}" name="modo" data-modo-ordem><option value="servico">Sem nota fiscal (conclui com um resumo)</option>
+              <option value="entregas">Com notas fiscais (bipa e comprova cada NF)</option></select>`)}
+            <div data-meta-ordem class="hidden">${label('Quantas notas fiscais', `<input class="${campo}" name="meta" type="number" min="1" max="20" value="1">`)}</div>`,
           'Confirmar aprovação e criar ordem');
           if (auto) conteudo.querySelector('form').dataset.autoUid = auto.id;
+          conteudo.querySelector('[data-modo-ordem]').addEventListener('change', ev => {
+            conteudo.querySelector('[data-meta-ordem]').classList.toggle('hidden', ev.target.value !== 'entregas');
+          });
           aviso('');
           return;
         }
@@ -377,7 +414,10 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
       f.dataset.enviando = '1';
       botao.disabled = true;
       try {
-        if (acao === 'aprovar') dados.meta = dados.modo === 'entregas' ? Number(dados.meta) : 0;
+        if (acao === 'aprovar') {
+          dados.meta = dados.modo === 'entregas' ? Number(dados.meta) : 0;
+          if (f.dataset.autoUid) dados.uid = f.dataset.autoUid;
+        }
         if (acao === 'entregar') {
           if (dados.confirmacao !== f.dataset.nota) { aviso('A chave não corresponde à nota selecionada.'); return; }
           const prova = fotos.get(f);
@@ -408,20 +448,21 @@ export function instalarOrdens(cliente, { gestor, capturar, localizar, scanner, 
           }
         } else await repo.executar(dadosOperacao);
         if (acao === 'desvincular') origemCotacao = false;
+        if (acao === 'reabrir') { if (ativa()) { conteudo.replaceChildren(); aviso('Pedido reaberto. Feche esta janela e toque em "Aprovar e criar ordem" no pedido.'); } return; }
         if (!ativa()) return;
         await ler();
-        if (acao === 'aprovar' && f.dataset.autoUid && ordem && ativa()) {
-          try {
-            await repo.executar({ id, acao: 'atribuir', operacao: crypto.randomUUID(), uid: f.dataset.autoUid, rev: ordem.rev });
-            await ler();
-            if (ativa()) aviso(`Ordem criada e enviada para ${ordem?.responsavelNome || 'o responsável'}.`);
-          } catch {
-            if (ativa()) aviso('Ordem criada. Não deu para atribuir sozinho: escolha o responsável abaixo.');
-          }
+        if (acao === 'aprovar' && ativa()) {
+          aviso(ordem?.responsavelNome ? `Ordem criada e enviada para ${ordem.responsavelNome}.` : 'Ordem criada. Escolha o responsável abaixo.');
           return;
         }
-        if (ativa()) aviso('Alteração registrada.');
+        if (ativa()) aviso(acao === 'encerrar' ? 'Ordem encerrada. O pedido passou para Entregue.' : 'Alteração registrada.');
       } catch (e) {
+        if (acao === 'aprovar' && e.message === 'responsavel-inativo' && f.dataset.autoUid) {
+          delete f.dataset.autoUid;
+          operacoes.delete(f);
+          if (ativa()) aviso('O funcionário escolhido ficou indisponível. Toque de novo para criar a ordem e escolher o responsável depois.');
+          return;
+        }
         if (ativa()) aviso(erros[e.message] || 'Não foi possível confirmar. Tente novamente com os mesmos dados.');
       } finally {
         botao.disabled = false;

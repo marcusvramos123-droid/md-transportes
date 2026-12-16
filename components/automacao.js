@@ -249,7 +249,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
           }
           const r = await pedir('/api/orcamentos', { acao: 'aprovar', cotacao, vigente, estimativa: atual.id, ...valores });
           mostrar({ ...atual, estado: 'aprovada', totalAprovado: r.total });
-          document.dispatchEvent(new CustomEvent('md:preco-confirmado', { detail: { cotacao } }));
+          document.dispatchEvent(new window.CustomEvent('md:preco-confirmado', { detail: { cotacao } }));
           tela.aviso('Preço confirmado. O cliente ainda não recebeu nada: feche esta janela e envie o orçamento pelo pedido (o valor já vem preenchido).');
         }
         await historico();

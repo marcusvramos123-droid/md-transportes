@@ -34,8 +34,9 @@ export function repositorioOrdens({ db, firestore, auth }) {
     },
     // Ordens ainda abertas de um funcionário (para a distribuição automática).
     async abertasDe(uid) {
-      const snap = await getDocs(query(collection(db, 'ordens'), where('responsavelUid', '==', uid)));
-      return snap.docs.filter(d => !['concluida', 'cancelada'].includes(d.data().status)).length;
+      const snap = await getDocs(query(collection(db, 'ordens'), where('responsavelUid', '==', uid),
+        where('status', 'in', ['pendente', 'atribuida', 'em_execucao'])));
+      return snap.size;
     },
     async equipe() {
       return mapear(await getDocs(query(collection(db, 'equipe'), where('ativo', '==', true))));

@@ -485,3 +485,46 @@ test('Rotas manuais e pendências respeitam versões, isolamento e deduplicaçã
   while (await entregarAvisos(backend.db, disparar)) { /* drena lotes da suíte */ }
   assert.equal(chamados.filter(([id, tipo]) => id === p.id && tipo === 'atraso').length, 1);
 });
+
+test('Ordem nasce atribuída, o dono encerra ou reabre depois de cancelar, e corrige o valor cobrado', async () => {
+  // Aprovar já com o responsável: um passo só, sem ordem órfã sem responsável.
+  const a = await cotacao();
+  assert.equal((await chamar(gestor, comando('aprovar', a.id, { modo: 'servico', meta: 0, prazo, uid: bloqueado.uid }))).status, 409);
+  assert.equal(await lerOrdem(a.id), undefined);
+  await ok(gestor, 'aprovar', a.id, { modo: 'servico', meta: 0, prazo, uid: motorista.uid });
+  const nascida = await lerOrdem(a.id);
+  assert.equal(nascida.status, 'atribuida');
+  assert.equal(nascida.responsavelUid, motorista.uid);
+  assert.equal(nascida.rev, 1);
+  const caixa = await backend.db.doc(`avisosEquipe/${motorista.uid}/ordens/${a.id}`).get();
+  assert.equal(caixa.data().tipo, 'atribuicao');
+  const abertas = await getDocsFromServer(query(collection(gestor.db, 'ordens'), where('responsavelUid', '==', motorista.uid),
+    where('status', 'in', ['pendente', 'atribuida', 'em_execucao'])));
+  assert.ok(abertas.docs.some(d => d.id === a.id));
+
+  // O funcionário não encerra pelo dono; o dono encerra uma ordem que não fechou sozinha.
+  assert.equal((await chamar(motorista, comando('encerrar', a.id, { nota: 'x', rev: 1 }))).status, 403);
+  assert.equal((await chamar(gestor, comando('encerrar', a.id, { nota: '', rev: 1 }))).status, 400);
+  await ok(gestor, 'encerrar', a.id, { nota: 'Serviço feito, funcionário esqueceu de concluir', rev: 1 });
+  assert.equal((await lerOrdem(a.id)).status, 'concluida');
+  assert.equal((await backend.db.doc(`cotacoes/${a.id}`).get()).data().status, 'concluida');
+  // Com ordem vinculada, o dono ainda corrige o valor cobrado, mas não a etapa.
+  const refA = doc(gestor.db, 'cotacoes', a.id);
+  await updateDoc(refA, { valor: 350 });
+  assert.equal((await backend.db.doc(`cotacoes/${a.id}`).get()).data().valor, 350);
+  await assert.rejects(updateDoc(refA, { status: 'cancelada', etapaEm: serverTimestamp() }), { code: 'permission-denied' });
+
+  // Cancelada por engano: reabre e aprova uma ordem nova.
+  const b = await cotacao();
+  await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo });
+  assert.equal((await chamar(gestor, comando('reabrir', b.id, { motivo: 'cedo demais', rev: 1 }))).status, 409);
+  await ok(gestor, 'cancelar', b.id, { motivo: 'Modo errado', rev: 1 });
+  assert.equal((await backend.db.doc(`cotacoes/${b.id}`).get()).data().status, 'cancelada');
+  await ok(gestor, 'reabrir', b.id, { motivo: 'Cancelei por engano', rev: 2 });
+  const reaberto = (await backend.db.doc(`cotacoes/${b.id}`).get()).data();
+  assert.equal(reaberto.status, 'orcamento');
+  assert.equal(reaberto.ordemId, undefined);
+  const refeita = await ok(gestor, 'aprovar', b.id, { modo: 'servico', meta: 0, prazo, uid: motorista.uid });
+  assert.equal(refeita.status, 'atribuida');
+  assert.equal((await backend.db.doc(`cotacoes/${b.id}`).get()).data().ordemId, b.id);
+});

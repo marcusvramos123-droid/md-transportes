@@ -382,6 +382,10 @@ if (!firebaseConfigurado()) {
     if (p.status === 'concluida') corpo = p.posVenda
       ? `<p class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><i data-lucide="check-circle-2" class="h-5 w-5"></i>Pedido entregue e pós-venda feito.</p>`
       : `<p class="mt-3 font-bold">Último passo: pós-venda</p><p class="text-sm text-slate-600">Peça a avaliação e lembre do app para o próximo pedido.</p>${bt('posvenda', 'Pedir avaliação' + w)}`;
+    if (p.status === 'concluida' && p.ordemId) corpo += `
+      <details class="mt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Valor cobrado: ${p.valor ? fmtR(p.valor) : 'não informado'} · corrigir</summary>
+        ${lbl('Valor final cobrado (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
+        <div class="mt-2 flex gap-2">${sec('valorfinal', 'Salvar valor')}</div></details>`;
     if (cancel) corpo = `<p class="mt-3 text-sm text-slate-600">Pedido cancelado.</p><div class="mt-2 flex gap-2">${sec('reabrir', 'Reabrir pedido')}</div>`;
     return `<p class="flex items-center justify-between font-bold"><span>Etapa do pedido</span>${badge(p.status)}</p><div class="mt-3">${trilha}</div>${corpo}
       ${!temWa && !cancel ? '<p class="mt-2 text-xs text-slate-500">O cliente não deixou WhatsApp: os botões só avançam a etapa.</p>' : ''}`;
@@ -402,6 +406,7 @@ if (!firebaseConfigurado()) {
     const v = { valor: campo(p, 'valor'), cond: campo(p, 'cond'), agendadoPara: campo(p, 'agendadoPara'), equipe: String(campo(p, 'equipe')).trim() };
     const erroEl = $('erroAcao'), avisa = t => { erroEl.textContent = t; erroEl.classList.remove('hidden'); };
     if (acao === 'orcar' && !(Number(v.valor) > 0)) return avisa('Digite o valor do orçamento.');
+    if (acao === 'valorfinal' && !(Number(v.valor) >= 0 && String(v.valor) !== '')) return avisa('Digite o valor cobrado.');
     if ((acao === 'agendar' || acao === 'remarcar') && !v.agendadoPara) return avisa('Escolha a data e a hora.');
     const etapa = s => ({ status: s, etapaEm: serverTimestamp() });
     const mud = {
@@ -411,6 +416,7 @@ if (!firebaseConfigurado()) {
       iniciar: etapa('andamento'),
       concluir: { ...etapa('concluida'), ...(Number(v.valor) >= 0 && v.valor !== '' && v.valor != null ? { valor: Math.round(Number(v.valor) * 100) / 100 } : {}) },
       posvenda: { posVenda: true },
+      valorfinal: { valor: Math.round(Number(v.valor) * 100) / 100 },
       cancelar: etapa('cancelada'), recusou: etapa('cancelada'), reabrir: etapa('nova'), lembrar: null
     }[acao];
     // Reserva a aba no gesto e só abre a conversa depois de salvar a etapa.

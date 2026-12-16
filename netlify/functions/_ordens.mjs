@@ -14,7 +14,9 @@ const opValida = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}
 const jpeg = value => jpegValidado(value) !== null;
 
 const campos = {
-  aprovar: ['modo', 'meta', 'prazo'],
+  aprovar: ['modo', 'meta', 'prazo', 'uid'],
+  encerrar: ['nota', 'rev'],
+  reabrir: ['motivo', 'rev'],
   atribuir: ['uid', 'rev', 'regiao'],
   reagendar: ['prazo', 'rev', 'regiao'],
   cancelar: ['motivo', 'rev'],
@@ -25,7 +27,7 @@ const campos = {
   coletar: ['chave', 'rev'],
   entregar: ['chave', 'recebedor', 'foto', 'fotoNota', 'conferencia', 'lat', 'lng', 'precisao', 'rev', 'atribuicaoRev']
 };
-export const administrativa = acao => ['aprovar', 'atribuir', 'reagendar', 'cancelar', 'desvincular'].includes(acao);
+export const administrativa = acao => ['aprovar', 'atribuir', 'reagendar', 'cancelar', 'desvincular', 'encerrar', 'reabrir'].includes(acao);
 
 function prazoValido(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
@@ -52,9 +54,9 @@ function validar(b) {
       (b.regiao !== '' && !/^[\p{L}\p{N} .-]{1,45}$/u.test(b.regiao)))) erro('regiao');
   if (Object.hasOwn(b, 'atribuicaoRev') &&
       (!Number.isSafeInteger(b.atribuicaoRev) || b.atribuicaoRev < 0)) erro('revisao-atribuicao');
-  if (acao === 'atribuir' && !chaveOrdemValida(b.uid)) erro('responsavel');
-  if (['cancelar', 'desvincular'].includes(acao) && !texto(b.motivo, 500, 1)) erro('motivo');
-  if (['atualizar', 'concluir'].includes(acao) && !texto(b.nota, 500, 1)) erro('nota-operacional');
+  if ((acao === 'atribuir' || (acao === 'aprovar' && Object.hasOwn(b, 'uid'))) && !chaveOrdemValida(b.uid)) erro('responsavel');
+  if (['cancelar', 'desvincular', 'reabrir'].includes(acao) && !texto(b.motivo, 500, 1)) erro('motivo');
+  if (['atualizar', 'concluir', 'encerrar'].includes(acao) && !texto(b.nota, 500, 1)) erro('nota-operacional');
   if (['coletar', 'entregar'].includes(acao) &&
       (typeof b.chave !== 'string' || !/^\d{44}$/.test(b.chave) || !lerChave(b.chave))) erro('nota-fiscal');
   if (acao === 'entregar') {
@@ -134,11 +136,20 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         descricao: anterior.descricao || '', criadaEm: ordem?.criadaEm || agora(), atualizadaEm: agora(),
         ...(migracao ? { migracao } : {})
       };
+      // Distribuição automática na mesma transação: a ordem já nasce com o responsável
+      // (antes era um segundo passo no navegador, que podia não acontecer).
+      let atribuida = false;
+      if (b.uid) {
+        const pessoa = (await tx.get(db.doc(`equipe/${b.uid}`))).data();
+        if (pessoa?.ativo !== true || pessoa.provisionando === true) erro('responsavel-inativo', 409);
+        Object.assign(nova, { status: 'atribuida', responsavelUid: b.uid, responsavelNome: pessoa.nome || '', atribuicaoRev: nova.rev });
+        atribuida = true;
+      }
       if (ordem) tx.set(ordemRef, nova);
       else tx.create(ordemRef, nova);
       projetarCotacao(tx, cotacaoRef, anterior, nova, id);
-      registrar(nova, { statusPublico: nova.status });
-      registrarAvisoOrdem(tx, db, id, null, nova, acao);
+      registrar(nova, { statusPublico: nova.status, ...(atribuida ? { paraUid: b.uid } : {}) });
+      registrarAvisoOrdem(tx, db, id, null, nova, atribuida ? 'atribuir' : acao);
       return { id, rev: nova.rev, status: nova.status };
     }
 
@@ -146,6 +157,16 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
     if (Object.hasOwn(b, 'atribuicaoRev') && b.atribuicaoRev !== (ordem.atribuicaoRev || 0)) erro('atribuicao-alterada', 409);
     const entregaEnfileirada = acao === 'entregar' && Object.hasOwn(b, 'atribuicaoRev') && b.rev <= ordem.rev;
     if (ordem.rev !== b.rev && !entregaEnfileirada) erro('revisao-desatualizada', 409);
+    if (acao === 'reabrir') {
+      // Ordem cancelada por engano: o pedido volta para "Orçamento enviado" e pode ganhar uma ordem nova.
+      if (ordem.status !== 'cancelada' || ordem.revertida) erro('ordem-nao-cancelada', 409);
+      if (ordem.coletadas) erro('ordem-com-notas', 409);
+      const reaberta = { ...ordem, rev: ordem.rev + 1, revertida: true, atualizadaEm: agora() };
+      tx.set(ordemRef, reaberta);
+      tx.update(cotacaoRef, { ordemId: FieldValue.delete(), status: 'orcamento', etapaEm: agora() });
+      registrar(reaberta, { nota: b.motivo.trim() });
+      return { id, rev: reaberta.rev, status: reaberta.status };
+    }
     if (final(ordem.status)) erro('ordem-encerrada', 409);
 
     const nova = { ...ordem, rev: ordem.rev + 1, atualizadaEm: agora() };
@@ -192,6 +213,19 @@ export async function operarOrdem(db, ator, b, evidencias = adaptadorEvidencias(
         }
         evento.nota = b.motivo.trim();
         nova.status = 'cancelada';
+        break;
+      }
+      case 'encerrar': {
+        // O dono encerra a ordem quando o serviço terminou mas ela não fechou sozinha
+        // (menos notas que o previsto, funcionário esqueceu de concluir).
+        if (ordem.coletadas) {
+          const notas = await tx.get(db.collection('entregas').where('ordemId', '==', id).limit(21));
+          if (notas.size !== ordem.coletadas) erro('vinculos-inconsistentes', 409);
+          for (const nota of notas.docs) if (nota.data().status === 'rota') tx.update(nota.ref, { status: 'cancelada' });
+        }
+        evento.nota = b.nota.trim();
+        nova.ultimaNota = evento.nota;
+        nova.status = 'concluida';
         break;
       }
       case 'iniciar':

@@ -123,7 +123,7 @@ let versaoLeitor = 0;
 
 // Quem trabalha no escritório só bate ponto: sem bipagem de notas nem tarefas de rota.
 const soPonto = () => /administrativ|escrit[oó]rio/i.test(String(perfil?.funcao || ''));
-let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false;
+let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false, tarefasNovas = 0;
 const lidas = [];   // notas lidas nesta sessão do leitor
 const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
 let modoEntrega = null;  // nota que está sendo conferida na entrega
@@ -146,7 +146,8 @@ let observarPerfil;
 function limparOperacao() {
   pararTarefas?.(); pararTarefas = null; pararAvisos?.(); pararAvisos = null; ordens.limpar();
   paradas.forEach(f => f()); paradas = [];
-  eu = null; perfil = null;
+  eu = null; perfil = null; tarefasNovas = 0;
+  document.querySelector('[data-contador-tarefas]')?.remove();
   pontos = []; emRota = []; entreguesHoje = [];
   lidas.length = 0;
   for (const chave of Object.keys(conferidas)) delete conferidas[chave];
@@ -194,6 +195,21 @@ function ouvir() {
     rota(true);
   }, avisarConexao));
   if (soPonto()) return;
+  // Tarefas novas: contador na aba e aviso na tela de ponto, mesmo sem abrir "Tarefas".
+  paradas.push(repoOrdens.observar(eu.uid, '', 0, lista => {
+    const novas = lista.filter(o => o.status === 'atribuida').length;
+    const mudou = novas !== tarefasNovas;
+    tarefasNovas = novas;
+    const aba = document.querySelector('.tabbtn[data-tab="tarefas"]');
+    if (aba) {
+      let b = aba.querySelector('[data-contador-tarefas]');
+      if (!b) { b = document.createElement('span'); b.dataset.contadorTarefas = ''; b.className = 'absolute right-[22%] top-1.5 min-w-[18px] rounded-full bg-md-red px-1 text-center text-[11px] font-bold leading-[18px] text-white'; aba.classList.add('relative'); aba.append(b); }
+      b.textContent = String(novas);
+      b.hidden = !novas;
+      b.setAttribute('aria-label', `${novas} ${novas === 1 ? 'tarefa nova' : 'tarefas novas'}`);
+    }
+    if (mudou) { if (novas && navigator.vibrate) navigator.vibrate(200); rota(true); }
+  }, () => {}));
   paradas.push(equipe.observarRegistros('entregas', eu.uid, 'status', 'rota', s => {
     emRota = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => !d.ordemId); rota(true);
   }, avisarConexao));
@@ -211,6 +227,8 @@ function telaPonto() {
   return `
   <section class="p-4">
     <p class="text-sm capitalize text-slate-500">${esc(dataTxt)}</p>
+    ${tarefasNovas && !soPonto() ? `<a href="#tarefas" class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-md-red p-4 font-bold text-white">
+      <span>${tarefasNovas === 1 ? 'Você tem 1 tarefa nova' : `Você tem ${tarefasNovas} tarefas novas`}</span><span aria-hidden="true">Ver</span></a>` : ''}
     <div class="mt-3 rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200">
       <p class="text-sm font-semibold text-slate-500">Próximo registro</p>
       <p class="mt-1 text-3xl font-extrabold ${ehEntrada ? 'text-emerald-700' : 'text-md-red'}">${ehEntrada ? 'Entrada' : 'Saída'}</p>
