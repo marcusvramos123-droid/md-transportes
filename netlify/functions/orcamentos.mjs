@@ -116,10 +116,9 @@ async function executar(db, uid, b) {
     const total = manual ?? e.composicao.total;
     if (total !== e.composicao.total && !motivo) erro('motivo-do-ajuste');
     tx.update(ref, { estado: 'aprovada', totalAprovado: total, motivo, aprovadaPor: uid, aprovadaEm: agora() });
-    tx.update(cotacao, {
-      estimativaAprovada: ref.id, valor: total / 100,
-      ...(d.status === 'nova' ? { status: 'orcamento', etapaEm: agora() } : {})
-    });
+    // Aprovar só confirma o valor. A etapa muda para "Orçamento enviado" quando o dono
+    // de fato manda o orçamento ao cliente (botão "Enviar orçamento no WhatsApp").
+    tx.update(cotacao, { estimativaAprovada: ref.id, valor: total / 100 });
     return { total };
   });
 }

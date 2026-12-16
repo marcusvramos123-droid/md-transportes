@@ -379,7 +379,9 @@ test('Tabela da MD sugere orçamento por peso e veículo, versiona a tabela e ap
   const aprovada = await enviar(gestor, { acao: 'aprovar', cotacao: p.id, estimativa: id });
   assert.equal(aprovada.status, 200);
   assert.equal((await aprovada.json()).total, 11200);
-  assert.equal((await backend.db.doc('cotacoes/' + p.id).get()).data().valor, 112);
+  const depois = (await backend.db.doc('cotacoes/' + p.id).get()).data();
+  assert.equal(depois.valor, 112);
+  assert.equal(depois.status, 'nova', 'aprovar não marca o orçamento como enviado ao cliente');
 });
 
 test('Entregas concorrentes preservam a atribuição, recuperam falha parcial de objetos e geram PDF privado', async () => {

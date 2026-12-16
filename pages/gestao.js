@@ -345,6 +345,7 @@ if (!firebaseConfigurado()) {
     let corpo = '';
     if (p.status === 'nova') corpo = `
       <p class="mt-3 font-bold">Próximo passo: enviar o orçamento</p>
+      ${p.estimativaAprovada ? `<p class="mt-1 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Preço confirmado: <b>${fmtR(p.valor)}</b>. O cliente só recebe quando você tocar no botão abaixo.</p>` : ''}
       ${lbl('Valor do orçamento (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
       ${lbl('Condições (opcional, vai na mensagem)', 'pf_cond')}${inp('cond', 'text', 'maxlength="200" placeholder="Ex.: inclui 2 ajudantes · válido por 7 dias"')}
       ${bt('orcar', 'Enviar orçamento' + w)}

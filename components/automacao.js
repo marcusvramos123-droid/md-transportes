@@ -141,7 +141,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
           `<p class="text-sm">Complemento do mínimo: ${money(c.complementoMinimo)}</p>`;
       tela.corpo.querySelector('[data-resultado]').innerHTML = `<section class="${caixa}">
         <h3 class="font-bold">${e.automatica ? 'Calculado na chegada do pedido' : 'Estimativa registrada'} · ${money(c.total)}</h3>${linhas}
-        ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}. Use em "Enviar orçamento no WhatsApp".</p>`
+        ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}. Feche e toque em "Enviar orçamento no WhatsApp".</p>`
         : `<form data-aprovar class="space-y-2">
           ${campo('Ajustar valor (opcional, R$)', `<input name="valorManual" class="${input}" inputmode="decimal" placeholder="${reais(c.total)}">`)}
           ${campo('Motivo do ajuste', `<textarea name="motivo" class="${input}" maxlength="500" placeholder="Obrigatório só se mudar o valor"></textarea>`)}
@@ -229,7 +229,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
           const valores = Object.fromEntries(new FormData(f));
           const r = await pedir('/api/orcamentos', { acao: 'aprovar', cotacao, vigente, estimativa: atual.id, ...valores });
           mostrar({ ...atual, estado: 'aprovada', totalAprovado: r.total });
-          tela.aviso('Valor aprovado e salvo no pedido. Agora é só enviar o orçamento pelo WhatsApp.');
+          tela.aviso('Preço confirmado. O cliente ainda não recebeu nada: feche esta janela e toque em "Enviar orçamento no WhatsApp" (o valor já vem preenchido).');
         }
         await historico();
       } catch (e) { falha(tela, e); }
