@@ -435,37 +435,44 @@ test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da 
   assert.equal(comandos[2].chave, chave);
 });
 
-test('Gestão mostra composição e registra revisão com confirmação administrativa', async t => {
+test('Gestão sugere orçamento pela tabela da MD e registra revisão com confirmação administrativa', async t => {
+  const { TABELA_MD_PADRAO } = await import('../../utils/tarifario-md.js');
   const { page, open, apis } = await scenario(t, 'admin');
   const comandos = [];
   let estimativa;
   apis.set('/api/orcamentos', async route => {
     const dados = route.request().postDataJSON();
     comandos.push(dados);
+    if (dados.acao === 'ler-md') return route.fulfill({ json: { versao: 0, tabela: TABELA_MD_PADRAO } });
     if (dados.acao === 'historico') {
-      return route.fulfill({ json: { vigente: null, registros: estimativa ? [estimativa] : [] } });
+      return route.fulfill({ json: { vigente: null, registros: estimativa ? [estimativa] : [],
+        proposta: { servico: 'Coleta e Entrega', detalhes: { 'Peso aproximado': 'Até 50 kg' } } } });
     }
-    if (dados.acao === 'estimar') {
-      estimativa = { id: dados.estimativa, versao: 1, estado: 'estimada',
-        composicao: { total: 125, complementoMinimo: 25, parcelas: { base: 100 } } };
+    if (dados.acao === 'estimar-md') {
+      estimativa = { id: dados.estimativa, modelo: 'md', versao: 0, estado: 'estimada',
+        composicao: { total: 11200, linhas: [{ rotulo: 'Taxa mínima (até 10 kg)', valor: 8000 }, { rotulo: 'Excedente', valor: 3200 }] } };
       return route.fulfill({ json: estimativa });
     }
-    return route.fulfill({ json: { total: 201 } });
+    return route.fulfill({ json: { total: 12000 } });
   });
   await open('/gestao.html#p-AbCdEf1234567890AbCd');
   await login(page);
   await page.getByRole('button', { name: 'Calcular orçamento' }).click();
-  const dialogo = page.getByRole('dialog', { name: 'Estimativa e revisão' });
-  await dialogo.getByText('Ainda não há estimativas.').waitFor();
-  await dialogo.getByRole('button', { name: 'Gerar estimativa' }).click();
-  await dialogo.getByRole('heading', { name: /Tabela v1.*1,25/ }).waitFor();
+  const dialogo = page.getByRole('dialog', { name: 'Orçamento sugerido' });
+  await dialogo.getByText(/112,00/).first().waitFor();
+  assert.equal(await dialogo.getByLabel('Peso (kg)').inputValue(), '50');
+  await dialogo.getByRole('button', { name: 'Registrar este orçamento' }).click();
+  await dialogo.getByRole('heading', { name: /Estimativa registrada.*112,00/ }).waitFor();
+  const estimar = comandos.find(d => d.acao === 'estimar-md');
+  assert.equal(estimar.dados.modalidade, 'distribuicao');
+  assert.equal(estimar.dados.peso, '50');
   assert.equal(comandos.some(d => d.acao === 'aprovar'), false);
-  await dialogo.getByLabel('Valor manual (opcional, R$)').fill('2,01');
-  await dialogo.getByLabel('Justificativa do ajuste').fill('Ajuste da fixture');
-  await dialogo.getByRole('button', { name: 'Aprovar valor' }).click();
-  await dialogo.getByText(/Valor aprovado:.*2,01/).waitFor();
+  await dialogo.getByLabel('Ajustar valor (opcional, R$)').fill('120,00');
+  await dialogo.getByLabel('Motivo do ajuste').fill('Ajuste da fixture');
+  await dialogo.getByRole('button', { name: /^Aprovar/ }).click();
+  await dialogo.getByText(/Valor aprovado:.*120,00/).waitFor();
   const aprovar = comandos.find(d => d.acao === 'aprovar');
-  assert.equal(aprovar.valorManual, '2,01');
+  assert.equal(aprovar.valorManual, '120,00');
   assert.equal(aprovar.motivo, 'Ajuste da fixture');
   assert.equal(aprovar.estimativa, estimativa.id);
 });
