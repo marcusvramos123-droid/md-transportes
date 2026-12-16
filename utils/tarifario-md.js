@@ -137,16 +137,28 @@ export function sugestaoDaCotacao(cotacao) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dataTxt).trim());
   const fimDeSemana = !!m && [0, 6].includes(new Date(`${m[3]}-${m[2]}-${m[1]}T12:00:00Z`).getUTCDay());
   const transporte = texto('Tipo de transporte');
+  const container = /container/i.test(veiculoTxt);
   let modalidade;
   if (/m[aã]o de obra/i.test(servico)) modalidade = 'maoDeObra';
+  else if (container) modalidade = 'container';
   else if (/^Distribui/i.test(transporte)) modalidade = 'distribuicao';
   else if (/^Carro dedicado/i.test(transporte) || /viage|frete|transporte/i.test(servico)) modalidade = 'dedicado';
   else if (/coleta|entrega/i.test(servico)) modalidade = veiculo || peso > 300 ? 'dedicado' : 'distribuicao';
   else modalidade = 'dedicado';
+  // Confiável = dá para mandar como sugestão automática sem o dono recalcular do zero.
+  // Fora disso (armazenamento, viagem/frete para o interior, pedido do site sem detalhes, carro dedicado sem
+  // veículo, carga/descarga sem container, mão de obra sem nº de pessoas) o dono calcula na Gestão.
+  const pesoInformado = num(texto('Peso total (kg)')) > 0;
+  const confiavel = Object.keys(d).length > 0 && (
+    modalidade === 'distribuicao' ? pesoInformado
+      : modalidade === 'dedicado' ? !!veiculo && /coleta|entrega/i.test(servico)
+        : modalidade === 'container' ? true
+          : modalidade === 'maoDeObra' ? num(texto('Quantas pessoas')) > 0 : false);
   return {
-    modalidade, peso: String(peso).replace('.', ','), veiculo: veiculo || 'fiorino', veiculoEscolhido: !!veiculo,
+    modalidade, confiavel, peso: String(peso).replace('.', ','), veiculo: veiculo || 'fiorino', veiculoEscolhido: !!veiculo,
     horasExtras: 0, ajudantes: modalidade === 'maoDeObra' ? Math.max(1, num(texto('Quantas pessoas'))) : 0,
     diarias: Math.max(1, num(texto('Quantas diárias')) || num(texto('Duração')) || 1),
-    fimDeSemana, mercado: false, rastreado: false, cargaDescarga: /carga|descarga/i.test(servico)
+    fimDeSemana, mercado: false, rastreado: false,
+    cargaDescarga: container ? /carga e descarga/i.test(texto('Operação')) : /carga|descarga/i.test(servico)
   };
 }

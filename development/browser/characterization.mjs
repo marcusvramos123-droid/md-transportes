@@ -473,8 +473,8 @@ test('Gestão sugere orçamento pela tabela da MD e registra revisão com confir
   assert.equal(comandos.some(d => d.acao === 'aprovar'), false);
   await dialogo.getByLabel('Ajustar valor (opcional, R$)').fill('120,00');
   await dialogo.getByLabel('Motivo do ajuste').fill('Ajuste da fixture');
-  await dialogo.getByRole('button', { name: /^Aprovar/ }).click();
-  await dialogo.getByText(/Valor aprovado:.*120,00/).waitFor();
+  await dialogo.getByRole('button', { name: /^Aprovar R\$\s?120,00/ }).click();
+  await dialogo.getByText(/Preço confirmado:.*120,00/).waitFor();
   const aprovar = comandos.find(d => d.acao === 'aprovar');
   assert.equal(aprovar.valorManual, '120,00');
   assert.equal(aprovar.motivo, 'Ajuste da fixture');

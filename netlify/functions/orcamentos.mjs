@@ -111,14 +111,15 @@ async function executar(db, uid, b) {
       if (d.estimativaAprovada !== ref.id || e.totalAprovado !== (manual ?? e.composicao.total)) erro('estimativa-ja-aprovada', 409);
       return { total: e.totalAprovado, repetida: true };
     }
-    if (d.ordemId || !['nova', 'orcamento'].includes(d.status) || d.servico !== e.servico) erro('cotacao-fora-da-revisao', 409);
+    // Só se confirma preço antes de mandar o orçamento: depois disso o cliente já recebeu um valor.
+    if (d.ordemId || d.status !== 'nova' || d.servico !== e.servico) erro('cotacao-fora-da-revisao', 409);
     if ((d.estimativaAprovada || null) !== (b.vigente || null)) erro('aprovacao-desatualizada', 409);
     const total = manual ?? e.composicao.total;
     if (total !== e.composicao.total && !motivo) erro('motivo-do-ajuste');
     tx.update(ref, { estado: 'aprovada', totalAprovado: total, motivo, aprovadaPor: uid, aprovadaEm: agora() });
-    // Aprovar só confirma o valor. A etapa muda para "Orçamento enviado" quando o dono
-    // de fato manda o orçamento ao cliente (botão "Enviar orçamento no WhatsApp").
-    tx.update(cotacao, { estimativaAprovada: ref.id, valor: total / 100 });
+    // Aprovar só confirma o preço (precoConfirmado). "valor" continua sendo o preço ENVIADO ao cliente,
+    // gravado quando o dono manda o orçamento; assim os números do painel não contam pedido não enviado.
+    tx.update(cotacao, { estimativaAprovada: ref.id, precoConfirmado: total / 100 });
     return { total };
   });
 }

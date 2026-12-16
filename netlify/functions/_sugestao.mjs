@@ -9,22 +9,24 @@ export async function sugerirOrcamento(db, id, cotacao) {
     const config = (await db.doc('_tarifas/md').get()).data();
     const tabela = config?.tabela || TABELA_MD_PADRAO, versao = config?.versao || 0;
     const dados = sugestaoDaCotacao(cotacao);
-    const { veiculoEscolhido, ...entrada } = dados;
+    if (!dados.confiavel) return null; // A tabela não cobre este pedido: o dono calcula na Gestão.
+    const { veiculoEscolhido, confiavel, ...entrada } = dados;
     const calculo = calcularTabelaMD(tabela, entrada);
     const estimativa = randomUUID();
     const ref = db.doc(`cotacoes/${id}`);
-    await db.runTransaction(async tx => {
+    const gravada = await db.runTransaction(async tx => {
       const atual = await tx.get(ref);
       const d = atual.data();
-      if (!d || d.status !== 'nova' || d.sugestao || d.estimativaAprovada) return;
+      if (!d || d.status !== 'nova' || d.sugestao || d.estimativaAprovada) return false;
       tx.create(ref.collection('estimativas').doc(estimativa), {
         modelo: 'md', automatica: true, servico: d.servico, versao,
         composicao: { ...calculo, dados: { ...entrada, veiculoEscolhido } },
         estado: 'estimada', criadaPor: 'sistema', criadaEm: FieldValue.serverTimestamp()
       });
       tx.update(ref, { sugestao: { estimativa, total: calculo.total, modalidade: calculo.modalidade } });
+      return true;
     });
-    return calculo.total;
+    return gravada ? calculo.total : null;
   } catch {
     return null; // Sem sugestão o alerta segue normal; o dono calcula pela Gestão.
   }

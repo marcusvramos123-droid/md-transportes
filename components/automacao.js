@@ -18,7 +18,7 @@ const criarBotao = (tipo, rotulo) => `<button type="button" data-automacao="${ti
 export const botoesAutomacao = ['tarifas', 'rotas', 'pendencias'].map((tipo, i) =>
   criarBotao(tipo, ['Tabela de preços', 'Organizar rotas', 'Pendências'][i])).join(' ');
 export function botaoEstimativa(c) {
-  return !c.ordemId && ['nova', 'orcamento'].includes(c.status)
+  return !c.ordemId && c.status === 'nova'
     ? `<button type="button" data-automacao="estimativa" data-cotacao="${esc(c.id)}" class="${botao}">Calcular orçamento</button>` : '';
 }
 
@@ -26,7 +26,9 @@ const erros = {
   'tarifa-ausente': 'Cadastre a tarifa do serviço antes de calcular.',
   'tarifa-desatualizada': 'A tabela mudou. Reabra esta janela.',
   'motivo-do-ajuste': 'Informe o motivo do ajuste manual.',
-  'cotacao-fora-da-revisao': 'A cotação já saiu da etapa de revisão.',
+  'cotacao-fora-da-revisao': 'O orçamento deste pedido já foi enviado ao cliente. Para mudar o preço, combine com o cliente e reabra o pedido.',
+  'valor-monetario': 'Valor inválido. Use só números, ex.: 1500,00.',
+  configuracao: 'Algum valor passou do limite (percentuais até 100%, horas incluídas até 24).',
   'aprovacao-desatualizada': 'Outra estimativa foi aprovada. Reabra a cotação.',
   'rota-desatualizada': 'A rota mudou. Consulte a lista novamente antes de salvar.',
   'recorte-rota-excede-limite': 'Este recorte tem mais de 100 ordens. Revise a programação.',
@@ -71,12 +73,15 @@ export function instalarAutomacao(cliente, equipeAtiva) {
 
   // ---------- Tarifário da MD: tabela editável e calculadora ----------
   const reais = c => (c / 100).toFixed(2).replace('.', ',');
+  // Aceita "1.500,00", "1500,00", "80,5" e também "80.50" (teclado com ponto decimal).
   const paraCentavos = v => {
-    const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.');
+    let t = String(v ?? '').trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(',', '.');
     if (!/^\d+(\.\d{1,2})?$/.test(t)) throw new Error('valor');
     return Math.round(Number(t) * 100);
   };
-  const paraInteiro = v => { const n = Number(String(v).trim()); if (!Number.isInteger(n) || n < 0) throw new Error('valor'); return n; };
+  const paraInteiro = (v, max = Infinity) => { const n = Number(String(v).trim()); if (!Number.isInteger(n) || n < 0 || n > max) throw new Error('valor'); return n; };
   // [caminho, rótulo, tipo] — tipo: r = reais, n = número inteiro, p = percentual
   const CAMPOS_TABELA = [
     ['Distribuição (por peso)', [
@@ -116,8 +121,11 @@ export function instalarAutomacao(cliente, equipeAtiva) {
         const f = ev.target, btn = f.querySelector('button');
         const nova = JSON.parse(JSON.stringify(tabela));
         try {
-          for (const el of f.querySelectorAll('input[data-tipo]')) definir(nova, el.name, el.dataset.tipo === 'r' ? paraCentavos(el.value) : paraInteiro(el.value));
-        } catch { tela.aviso('Confira os valores: use números, com vírgula para os centavos.'); return; }
+          for (const el of f.querySelectorAll('input[data-tipo]')) {
+            const max = el.dataset.tipo === 'p' ? 100 : el.name.endsWith('horasIncluidas') ? 24 : Infinity;
+            definir(nova, el.name, el.dataset.tipo === 'r' ? paraCentavos(el.value) : paraInteiro(el.value, max));
+          }
+        } catch { tela.aviso('Confira os valores: use números com vírgula para os centavos; percentuais até 100 e horas incluídas até 24.'); return; }
         btn.disabled = true;
         try {
           await pedir('/api/orcamentos', { acao: 'configurar-md', tabela: nova, versao });
@@ -141,11 +149,11 @@ export function instalarAutomacao(cliente, equipeAtiva) {
           `<p class="text-sm">Complemento do mínimo: ${money(c.complementoMinimo)}</p>`;
       tela.corpo.querySelector('[data-resultado]').innerHTML = `<section class="${caixa}">
         <h3 class="font-bold">${e.automatica ? 'Calculado na chegada do pedido' : 'Estimativa registrada'} · ${money(c.total)}</h3>${linhas}
-        ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}. Feche e toque em "Enviar orçamento no WhatsApp".</p>`
+        ${e.estado === 'aprovada' ? `<p class="font-semibold">Preço confirmado: ${money(e.totalAprovado)}. Feche esta janela e envie o orçamento ao cliente pelo pedido.</p>`
         : `<form data-aprovar class="space-y-2">
           ${campo('Ajustar valor (opcional, R$)', `<input name="valorManual" class="${input}" inputmode="decimal" placeholder="${reais(c.total)}">`)}
           ${campo('Motivo do ajuste', `<textarea name="motivo" class="${input}" maxlength="500" placeholder="Obrigatório só se mudar o valor"></textarea>`)}
-          <button class="${botao}">Aprovar ${money(c.total)}</button></form>`}
+          <button class="${botao}" data-botao-aprovar>Aprovar ${money(c.total)}</button></form>`}
       </section>`;
     }
     async function historico() {
@@ -217,6 +225,15 @@ export function instalarAutomacao(cliente, equipeAtiva) {
         tela.aviso('Os campos já vêm do pedido do cliente. Confira o veículo pelas medidas informadas, ajuste se precisar e registre.');
       }
     } catch (e) { falha(tela, e); }
+    // O botão acompanha o valor ajustado, para não aprovar um número diferente do que está escrito nele.
+    tela.el.addEventListener('input', ev => {
+      if (ev.target.name !== 'valorManual' || !atual) return;
+      const btn = ev.target.form?.querySelector('[data-botao-aprovar]');
+      if (!btn) return;
+      let total = atual.composicao.total;
+      try { if (ev.target.value.trim()) total = paraCentavos(ev.target.value); } catch { /* mantém o calculado até o valor ficar válido */ }
+      btn.textContent = `Aprovar ${money(total)}`;
+    });
     tela.el.addEventListener('submit', async ev => {
       ev.preventDefault();
       const f = ev.target, btn = f.querySelector('button');
@@ -227,9 +244,13 @@ export function instalarAutomacao(cliente, equipeAtiva) {
           tela.aviso('Orçamento registrado. Confira e aprove abaixo.');
         } else if (atual) {
           const valores = Object.fromEntries(new FormData(f));
+          if (valores.valorManual) {
+            try { valores.valorManual = reais(paraCentavos(valores.valorManual)); } catch { throw new Error('valor-monetario'); }
+          }
           const r = await pedir('/api/orcamentos', { acao: 'aprovar', cotacao, vigente, estimativa: atual.id, ...valores });
           mostrar({ ...atual, estado: 'aprovada', totalAprovado: r.total });
-          tela.aviso('Preço confirmado. O cliente ainda não recebeu nada: feche esta janela e toque em "Enviar orçamento no WhatsApp" (o valor já vem preenchido).');
+          document.dispatchEvent(new CustomEvent('md:preco-confirmado', { detail: { cotacao } }));
+          tela.aviso('Preço confirmado. O cliente ainda não recebeu nada: feche esta janela e envie o orçamento pelo pedido (o valor já vem preenchido).');
         }
         await historico();
       } catch (e) { falha(tela, e); }

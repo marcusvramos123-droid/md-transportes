@@ -59,7 +59,9 @@ if (!firebaseConfigurado()) {
   let pedidos = [], conhecidos = null, parar = null, filtro = 'todos', busca = '', confirmar = null;
   const rascunho = {};   // anotações digitadas e ainda não salvas, por pedido
   const pf = {};         // campos do pipeline (valor, data, equipe) digitados e ainda não enviados
-  const campo = (p, k) => pf[p.id]?.[k] ?? p[k] ?? '';
+  const campo = (p, k) => pf[p.id]?.[k] ?? (k === 'valor' && p.status === 'nova' && p.precoConfirmado != null ? p.precoConfirmado : p[k]) ?? '';
+  // Tempo decorrido em texto curto ("3 h", "2 dias") para frases como "Sem resposta há…".
+  const decorrido = p => { const h = horas(p); return h < 1 ? 'menos de 1 h' : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} ${Math.floor(h / 24) === 1 ? 'dia' : 'dias'}`; };
   const desde = p => p.etapaEm?.toDate ? p.etapaEm.toDate() : quando(p);
   const horas = p => (Date.now() - desde(p)) / 36e5;
 
@@ -210,15 +212,17 @@ if (!firebaseConfigurado()) {
 
   // Pedido que chegou com orçamento calculado pela tabela e ainda espera a confirmação do dono.
   const precisaConfirmarPreco = p => !!p.sugestao && Number.isFinite(p.sugestao.total) && !p.estimativaAprovada &&
-    !p.ordemId && ['nova', 'orcamento'].includes(p.status);
+    !p.ordemId && p.status === 'nova';
   function precisaAtencao() {
     const lista = [];
     const agora = Date.now();
     pedidos.forEach(p => {
       if (precisaConfirmarPreco(p)) lista.push([p, `Confirme o preço sugerido: ${fmtR(p.sugestao.total / 100)}`]);
-      else if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${relativo(desde(p)).replace('há ', '')}`]);
+      else if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${decorrido(p)}`]);
       if (p.status === 'orcamento' && horas(p) > 48) lista.push([p, 'Orçamento sem retorno há mais de 2 dias: lembre o cliente']);
-      if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, 'A data agendada já passou: inicie ou remarque']);
+      if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, p.ordemId
+        ? 'A data da ordem já passou e o serviço não começou: confira com o funcionário ou reagende'
+        : 'A data agendada já passou: inicie ou remarque']);
       if (p.status === 'concluida' && !p.posVenda && horas(p) > 24 && horas(p) < 24 * 30) lista.push([p, 'Falta o pós-venda (pedir avaliação)']);
     });
     return lista;
@@ -252,7 +256,8 @@ if (!firebaseConfigurado()) {
     const fatServ = CATALOGO.map(({ opt: s, icon: ic }) => [s, ic, entregues30.filter(p => p.servico === s).reduce((t, p) => t + Number(p.valor), 0)]).filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]);
     const fsMax = Math.max(1, ...fatServ.map(x => x[2]));
     const hora = agora.getHours(), saud = hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde';
-    const titulo = atencao.length ? `${atencao.length} ${atencao.length > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
+    const nAtencao = new Set(atencao.map(([p]) => p.id)).size;
+    const titulo = nAtencao ? `${nAtencao} ${nAtencao > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
       : novos ? `${novos} ${novos > 1 ? 'pedidos novos' : 'pedido novo'} para orçar` : 'Tudo em dia por aqui';
     return `
     <section class="bg-gradient-to-b from-sky-100 to-mist px-4 pb-2 pt-5">
@@ -345,13 +350,14 @@ if (!firebaseConfigurado()) {
     let corpo = '';
     if (p.status === 'nova') corpo = `
       <p class="mt-3 font-bold">Próximo passo: enviar o orçamento</p>
-      ${p.estimativaAprovada ? `<p class="mt-1 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Preço confirmado: <b>${fmtR(p.valor)}</b>. O cliente só recebe quando você tocar no botão abaixo.</p>` : ''}
+      ${p.precoConfirmado != null ? `<p class="mt-1 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Preço confirmado: <b>${fmtR(p.precoConfirmado)}</b>. ${temWa
+        ? 'O cliente só recebe quando você tocar no botão abaixo.' : 'O pedido está sem WhatsApp: passe o valor ao cliente por ligação ou e-mail e toque em "Enviar orçamento" para registrar.'}</p>` : ''}
       ${lbl('Valor do orçamento (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
       ${lbl('Condições (opcional, vai na mensagem)', 'pf_cond')}${inp('cond', 'text', 'maxlength="200" placeholder="Ex.: inclui 2 ajudantes · válido por 7 dias"')}
       ${bt('orcar', 'Enviar orçamento' + w)}
       <div class="mt-2 flex gap-2">${sec('cancelar', 'Cancelar pedido')}</div>`;
     if (p.status === 'orcamento' && p.rastreioHash) corpo = `
-      <p class="mt-3 text-sm text-slate-600">Use a aprovação para programar a ordem do cliente.</p>
+      <p class="mt-3 text-sm text-slate-600">Orçamento de <b class="text-navy-900">${fmtR(p.valor)}</b> enviado há ${decorrido(p)}. Cliente aceitou? Toque em <b>Aprovar e criar ordem</b> acima.</p>
       <div class="mt-2 flex gap-2">${temWa ? sec('lembrar', 'Lembrar o cliente') : ''}${sec('recusou', 'Cliente recusou')}</div>`;
     if (p.status === 'orcamento' && !p.rastreioHash) corpo = `
       <p class="mt-3 text-sm text-slate-600">Orçamento de <b class="text-navy-900">${fmtR(p.valor)}</b> enviado ${relativo(desde(p))}.</p>
@@ -369,7 +375,7 @@ if (!firebaseConfigurado()) {
         <div class="mt-2 flex gap-2">${sec('remarcar', 'Salvar e avisar' + w)}</div>
       </details>`;
     if (p.status === 'andamento') corpo = `
-      <p class="mt-3 text-sm text-slate-600">Serviço em execução ${relativo(desde(p)).replace('há', 'desde há')}.</p>
+      <p class="mt-3 text-sm text-slate-600">Serviço em execução há ${decorrido(p)}.</p>
       ${lbl('Valor final cobrado (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
       <p class="mt-1 text-xs text-slate-500">Já vem com o valor do orçamento. Mude se o cliente pagou outro valor.</p>
       ${bt('concluir', temWa ? 'Concluir e avisar o cliente' : 'Concluir serviço')}`;
@@ -453,7 +459,9 @@ if (!firebaseConfigurado()) {
       </div>
 
       <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        ${p.ordemId ? `<p class="mb-2 text-sm text-slate-600">A etapa acompanha a ordem vinculada.</p>${botaoOrdem(p)}${p.status === 'concluida' ? cardEtapa(p) : ''}`
+        ${p.ordemId ? `<p class="mb-2 text-sm text-slate-600">${p.status === 'cancelada'
+            ? 'A ordem deste pedido foi cancelada. Para refazer, abra a ordem e toque em <b>Reabrir pedido</b>.'
+            : 'A etapa acompanha a ordem vinculada.'}</p>${botaoOrdem(p)}${p.status === 'concluida' ? cardEtapa(p) : ''}`
           : `${precisaConfirmarPreco(p) ? `<div class="mb-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
               <p class="text-sm font-semibold text-amber-800">Preço sugerido pela tabela da MD</p>
               <p class="font-display text-3xl font-bold">${fmtR(p.sugestao.total / 100)}</p>
@@ -461,7 +469,9 @@ if (!firebaseConfigurado()) {
               <button type="button" data-automacao="estimativa" data-cotacao="${esc(p.id)}" class="md-button mt-3 w-full">Conferir e confirmar preço</button>
             </div>` : ''}<div class="mb-2">${botaoOrdem(p)} ${botaoEstimativa(p)}</div>${cardEtapa(p)}`}
         ${!p.ordemId ? `<details class="mt-4 border-t border-slate-100 pt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Mudar a etapa manualmente</summary>
-          <div class="mt-2 grid grid-cols-2 gap-2">${etapasDaCotacao(p.status).filter(k => !(p.rastreioHash && k === 'agendado' && k !== p.status)).map(k => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}" ${p.status === k ? 'disabled' : ''}>${esc(STATUS[k] || k)}</button>`).join('')}</div>
+          <div class="mt-2 grid grid-cols-2 gap-2">${etapasDaCotacao(p.status).filter(k => !(p.rastreioHash && k === 'agendado' && k !== p.status))
+            // Sem valor, "Orçamento enviado" deixaria o pedido sem preço para sempre (a ordem trava o valor).
+            .filter(k => !(k === 'orcamento' && p.status !== 'orcamento' && !(Number(p.valor) > 0))).map(k => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}" ${p.status === k ? 'disabled' : ''}>${esc(STATUS[k] || k)}</button>`).join('')}</div>
         </details>` : ''}
         <label for="notas" class="mt-4 block font-bold">Anotações internas</label>
         <textarea id="notas" rows="3" maxlength="2000" class="field mt-2 text-sm" placeholder="Valor passado, data combinada, placa do caminhão…">${esc(rascunho[p.id] ?? p.notas ?? '')}</textarea>
@@ -777,6 +787,7 @@ if (!firebaseConfigurado()) {
       try { await cotacao.excluir(id); confirmar = null; location.hash = 'pedidos'; } catch (e) { erro(e); }
     }
   });
+  document.addEventListener('md:preco-confirmado', ev => { if (pf[ev.detail?.cotacao]) delete pf[ev.detail.cotacao].valor; });
   document.addEventListener('input', ev => {
     if (ev.target.id === 'busca') { busca = ev.target.value; rota(true); }
     if (ev.target.id === 'notas' && location.hash.startsWith('#p-')) rascunho[location.hash.slice(3)] = ev.target.value;

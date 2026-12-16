@@ -380,8 +380,16 @@ test('Tabela da MD sugere orçamento por peso e veículo, versiona a tabela e ap
   assert.equal(aprovada.status, 200);
   assert.equal((await aprovada.json()).total, 11200);
   const depois = (await backend.db.doc('cotacoes/' + p.id).get()).data();
-  assert.equal(depois.valor, 112);
+  assert.equal(depois.precoConfirmado, 112);
+  assert.equal(depois.valor, undefined, 'valor só é gravado quando o orçamento é enviado ao cliente');
   assert.equal(depois.status, 'nova', 'aprovar não marca o orçamento como enviado ao cliente');
+  // Depois de enviado ao cliente, o preço não pode mais ser trocado pela calculadora.
+  await backend.db.doc('cotacoes/' + p.id).update({ status: 'orcamento', valor: 112 });
+  const outra = await enviar(gestor, { acao: 'estimar-md', cotacao: p.id, estimativa: randomUUID(), dados: { modalidade: 'distribuicao', peso: '80' } });
+  assert.equal(outra.status, 200);
+  const tarde = await enviar(gestor, { acao: 'aprovar', cotacao: p.id, estimativa: (await outra.json()).id, vigente: depois.estimativaAprovada });
+  assert.equal(tarde.status, 409);
+  assert.equal((await backend.db.doc('cotacoes/' + p.id).get()).data().valor, 112);
 });
 
 test('Entregas concorrentes preservam a atribuição, recuperam falha parcial de objetos e geram PDF privado', async () => {

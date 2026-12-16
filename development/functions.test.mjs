@@ -262,14 +262,16 @@ test('Push concorrente reserva um envio, usa somente dados canônicos e remove i
   const sub = inscricao();
   assert.equal((await subscriptionEndpoint(inscrever({ inscricao: { ...sub, endpoint: 'https://outro.example.test/fixture' } }))).status, 400);
   assert.equal((await subscriptionEndpoint(inscrever({ inscricao: sub }))).status, 200);
-  const id = await cotacao(4);
+  const id = await cotacao(4, { servico: 'Coleta e Entrega', detalhes: {
+    'Tipo de transporte': 'Carro dedicado (exclusivo)', 'Veículo': 'Fiorino (até ~650 kg)', 'Peso total (kg)': '300', 'Data desejada': '17/12/2026'
+  } });
   const respostas = await Promise.all(Array.from({ length: 6 }, () => endpoint(notify(id, { fields: { servico: 'IGNORAR' } }))));
   assert.ok(respostas.every(r => r.status === 200));
   const json = await Promise.all(respostas.map(r => r.json()));
   assert.equal(json.filter(r => r.duplicado).length, 5);
   assert.equal(saidas.length, 1);
   assert.equal(saidas[0].titulo, 'Novo pedido · confirme o preço');
-  assert.match(saidas[0].corpo, /Viagem\/Frete · Sugestão R\$\s?361,00/);
+  assert.match(saidas[0].corpo, /Coleta e Entrega · Sugestão R\$\s?361,00/);
   // O pedido já chega com a estimativa automática pela tabela da MD, aguardando aprovação do dono.
   const pedido = (await services.db.doc(`cotacoes/${id}`).get()).data();
   assert.equal(pedido.sugestao.total, 36100);
@@ -282,7 +284,11 @@ test('Push concorrente reserva um envio, usa somente dados canônicos e remove i
   assert.equal(saidas[0].tag, id);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, outroAdmin, 'DELETE'))).status, 403);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, admin, 'DELETE'))).status, 200);
-  assert.equal((await endpoint(notify(await cotacao(5)))).status, 200);
+  const semTabela = await cotacao(5);
+  assert.equal((await endpoint(notify(semTabela))).status, 200);
+  // Viagem/Frete sem detalhes: a tabela não cobre, então não há preço sugerido (o dono calcula na Gestão).
+  assert.equal((await services.db.doc(`cotacoes/${semTabela}`).get()).data().sugestao, undefined);
+  assert.equal(saidas.at(-1).titulo, 'Novo pedido · Viagem/Frete');
   assert.equal(saidas.length, 1);
 });
 
