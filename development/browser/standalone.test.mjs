@@ -38,6 +38,8 @@ test('Pacote DEV cria cotação e autentica Gestão com SDK real apenas em loopb
   await page.goto(origin + '/app.html#c-coleta');
   await page.locator('#f_origem').fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   await page.locator('#f_nome').fill('Cliente sintético');
   await page.locator('#f_whats').fill('92900000000');

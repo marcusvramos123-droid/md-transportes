@@ -72,7 +72,7 @@ async function executar(db, uid, b) {
       const d = b.dados || {};
       const dados = {
         modalidade: String(d.modalidade || ''), peso: String(d.peso ?? '0'), veiculo: String(d.veiculo || ''),
-        horasExtras: Number(d.horasExtras || 0), ajudantes: Number(d.ajudantes || 0),
+        horasExtras: Number(d.horasExtras || 0), ajudantes: Number(d.ajudantes || 0), diarias: Number(d.diarias || 1),
         fimDeSemana: d.fimDeSemana === true, mercado: d.mercado === true, rastreado: d.rastreado === true, cargaDescarga: d.cargaDescarga === true
       };
       let composicao;

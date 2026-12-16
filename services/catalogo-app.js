@@ -9,11 +9,17 @@ export const SERVICOS_APP = [
     campos: [
       { k: 'origem', l: 'Endereço de coleta (origem)', type: 'text', req: true, ph: 'Bairro ou endereço' },
       { k: 'destino', l: 'Endereço de entrega (destino)', type: 'text', req: true, ph: 'Bairro, endereço ou cidade' },
+      { k: 'transporte', l: 'Tipo de transporte', type: 'chips', req: true, opts: ['Distribuição (mais econômico)', 'Carro dedicado (exclusivo)'],
+        ajuda: 'Distribuição: sua carga aguarda um carro de rota passar para coletar ou entregar. Carro dedicado: um veículo só para a sua carga, que vai direto e pode ter horário marcado.' },
+      { k: 'veiculo', l: 'Veículo', type: 'select', req: true, se: ['transporte', 'Carro dedicado'], opts: ['Fiorino (até ~650 kg)', 'Van (até ~1,5 t)', 'Médio 3/4 (até ~4 t)', 'Toco (até ~6 t)', 'Truck (até ~14 t)', 'Carreta (até ~30 t)', 'Não sei, me ajudem a escolher'],
+        ajuda: 'Escolha pelo peso e pelo tamanho da carga. Se tiver dúvida, informe as medidas abaixo que a gente indica o veículo certo.' },
       { k: 'tipo', l: 'Tipo de carga', type: 'select', opts: ['Caixas / volumes', 'Móveis', 'Eletrodomésticos', 'Materiais de construção', 'Documentos / encomendas', 'Outro'] },
       { k: 'volumes', l: 'Quantidade de volumes', type: 'number', ph: 'Ex.: 12' },
-      { k: 'peso', l: 'Peso aproximado', type: 'select', opts: ['Até 50 kg', '50 a 300 kg', '300 kg a 1 tonelada', 'Acima de 1 tonelada', 'Não sei'] },
+      { k: 'pesokg', l: 'Peso total (kg)', type: 'number', req: true, ph: 'Ex.: 35' },
+      { k: 'medidas', l: 'Medidas da mercadoria', type: 'text', req: true, se: ['transporte', 'Carro dedicado'], ph: 'Ex.: 10 caixas de 40 × 30 × 30 cm' },
       { k: 'data', l: 'Data desejada', type: 'date' },
-      { k: 'periodo', l: 'Período', type: 'chips', opts: ['Manhã', 'Tarde', 'Flexível'] },
+      { k: 'periodo', l: 'Período', type: 'chips', se: ['transporte', 'Distribuição'], opts: ['Manhã', 'Tarde', 'Flexível'] },
+      { k: 'horario', l: 'Horário de preferência', type: 'time', se: ['transporte', 'Carro dedicado'] },
       { k: 'obs', l: 'Observações', type: 'textarea', ph: 'Ex.: carga frágil, precisa de ajudante, prédio sem elevador…' }
     ]
   },
@@ -56,7 +62,7 @@ export const SERVICOS_APP = [
       { k: 'pessoas', l: 'Quantas pessoas', type: 'number', ph: 'Ex.: 4' },
       { k: 'local', l: 'Local', type: 'text', req: true, ph: 'Bairro ou endereço' },
       { k: 'data', l: 'Data de início', type: 'date' },
-      { k: 'duracao', l: 'Duração', type: 'select', opts: ['Algumas horas', '1 diária', '2 a 5 diárias', 'Mais de 5 diárias'] },
+      { k: 'diarias', l: 'Quantas diárias', type: 'number', ph: 'Ex.: 1', ajuda: 'Cada ajudante é cobrado por diária.' },
       { k: 'obs', l: 'Observações', type: 'textarea', ph: 'Ex.: horário de entrada, tipo de material…' }
     ]
   },
@@ -72,6 +78,8 @@ export const SERVICOS_APP = [
       { k: 'ida', l: 'Data de ida', type: 'date' },
       { k: 'volta', l: 'Data de volta (se houver)', type: 'date' },
       { k: 'qtd', l: 'O que ou quem vai', type: 'text', ph: 'Ex.: 2 toneladas de material ou 6 pessoas' },
+      { k: 'veiculo', l: 'Veículo', type: 'select', opts: ['Fiorino (até ~650 kg)', 'Van (até ~1,5 t)', 'Médio 3/4 (até ~4 t)', 'Toco (até ~6 t)', 'Truck (até ~14 t)', 'Carreta (até ~30 t)', 'Não sei, me ajudem a escolher'] },
+      { k: 'medidas', l: 'Peso e medidas da carga', type: 'text', ph: 'Ex.: 800 kg, 3 paletes de 1,2 × 1 × 1,5 m' },
       { k: 'obs', l: 'Observações', type: 'textarea', ph: 'Ex.: paradas no caminho, horário de saída…' }
     ]
   }

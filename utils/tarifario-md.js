@@ -98,14 +98,17 @@ export function calcularTabelaMD(tabela, dados) {
       if (fds) add('Sábado, domingo ou feriado', v.fimDeSemana - v.servico);
       if (dados.rastreado === true) add(`Veículo rastreado (+${t.rastreado}%)`, pct(v.servico, t.rastreado));
       add(`Hora extra (${horas} h)`, horas * v.horaExtra);
+      // Ajudante extra é por diária: se a operação passar das horas incluídas, cobra hora extra do veículo, não do ajudante.
       const extras = inteiro(dados.ajudantes, 50);
-      add(`Ajudante extra (${extras})`, extras * t.ajudanteExtra);
+      add(`Ajudante extra (${extras} × diária)`, extras * t.ajudanteExtra);
       break;
     }
     case 'maoDeObra': {
-      const n = inteiro(dados.ajudantes, 200);
+      // O ajudante é cobrado por diária, durante a operação.
+      const n = inteiro(dados.ajudantes, 200), dias = Math.max(1, inteiro(dados.diarias ?? 1, 365));
       if (!n) throw new RangeError('ajudantes');
-      add(`Ajudantes (${n} × ${(tabela.maoDeObra.ajudante / 100).toFixed(2).replace('.', ',')})`, n * tabela.maoDeObra.ajudante);
+      add(`Ajudantes: ${n} × ${dias} ${dias === 1 ? 'diária' : 'diárias'} × ${(tabela.maoDeObra.ajudante / 100).toFixed(2).replace('.', ',')}`,
+        n * dias * tabela.maoDeObra.ajudante);
       break;
     }
     default: throw new RangeError('modalidade');
@@ -116,22 +119,34 @@ export function calcularTabelaMD(tabela, dados) {
 }
 
 // Sugestão inicial a partir do que o cliente preencheu na cotação.
+// O cliente escolhe o tipo de transporte e o veículo; a Gestão só confere.
 export function sugestaoDaCotacao(cotacao) {
   const d = cotacao?.detalhes || {}, servico = String(cotacao?.servico || '');
   const texto = k => String(d[k] || '');
-  const pesoTxt = texto('Peso aproximado') || texto('Volume / quantidade');
-  const faixa = { 'Até 50 kg': '50', '50 a 300 kg': '300', '300 kg a 1 tonelada': '1000', 'Acima de 1 tonelada': '1000' }[pesoTxt];
-  const numero = (pesoTxt.match(/(\d+(?:[.,]\d+)?)\s*(kg|t)/i) || []);
-  const peso = faixa || (numero[1] ? String(Number(numero[1].replace(',', '.')) * (/t/i.test(numero[2]) ? 1000 : 1)) : '10');
+  const num = t => { const m = String(t).replace(/\.(?=\d{3}(?!\d))/g, '').match(/(\d+(?:,\d+)?)/); return m ? Number(m[1].replace(',', '.')) : 0; };
+  // Peso: campo novo em kg; pedidos antigos tinham faixas ou texto livre.
+  const faixa = { 'Até 50 kg': 50, '50 a 300 kg': 300, '300 kg a 1 tonelada': 1000, 'Acima de 1 tonelada': 1000 }[texto('Peso aproximado')];
+  const livre = texto('Volume / quantidade') + ' ' + texto('Peso e medidas da carga');
+  const kgLivre = /(\d+(?:[.,]\d+)?)\s*(kg|t\b|tonelada)/i.exec(livre);
+  const peso = num(texto('Peso total (kg)')) || faixa ||
+    (kgLivre ? Number(kgLivre[1].replace(',', '.')) * (/^t/i.test(kgLivre[2]) ? 1000 : 1) : 10);
   const veiculoTxt = (texto('Veículo') + ' ' + texto('Tipo de veículo')).toLowerCase();
-  const veiculo = (VEICULOS_MD.find(([id, nome]) => veiculoTxt.includes(nome.toLowerCase()) || veiculoTxt.includes(id)) || [])[0];
-  const pessoas = Number(texto('Quantas pessoas').match(/\d+/)?.[0] || 0);
+  const veiculo = (VEICULOS_MD.find(([id, nome]) => veiculoTxt.startsWith(nome.toLowerCase()) || veiculoTxt.includes(nome.toLowerCase()) ||
+    veiculoTxt.includes(id)) || [])[0];
   const dataTxt = Object.entries(d).find(([k]) => /^Data/i.test(k))?.[1] || '';
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dataTxt).trim());
   const fimDeSemana = !!m && [0, 6].includes(new Date(`${m[3]}-${m[2]}-${m[1]}T12:00:00Z`).getUTCDay());
-  let modalidade = 'dedicado';
-  if (/coleta|entrega/i.test(servico)) modalidade = Number(peso) > 300 || veiculo ? 'dedicado' : 'distribuicao';
-  else if (/m[aã]o de obra/i.test(servico)) modalidade = 'maoDeObra';
-  return { modalidade, peso, veiculo: veiculo || 'fiorino', horasExtras: 0, ajudantes: modalidade === 'maoDeObra' ? Math.max(1, pessoas) : 0,
-    fimDeSemana, mercado: false, rastreado: false, cargaDescarga: /carga|descarga/i.test(servico) };
+  const transporte = texto('Tipo de transporte');
+  let modalidade;
+  if (/m[aã]o de obra/i.test(servico)) modalidade = 'maoDeObra';
+  else if (/^Distribui/i.test(transporte)) modalidade = 'distribuicao';
+  else if (/^Carro dedicado/i.test(transporte) || /viage|frete|transporte/i.test(servico)) modalidade = 'dedicado';
+  else if (/coleta|entrega/i.test(servico)) modalidade = veiculo || peso > 300 ? 'dedicado' : 'distribuicao';
+  else modalidade = 'dedicado';
+  return {
+    modalidade, peso: String(peso).replace('.', ','), veiculo: veiculo || 'fiorino', veiculoEscolhido: !!veiculo,
+    horasExtras: 0, ajudantes: modalidade === 'maoDeObra' ? Math.max(1, num(texto('Quantas pessoas'))) : 0,
+    diarias: Math.max(1, num(texto('Quantas diárias')) || num(texto('Duração')) || 1),
+    fimDeSemana, mercado: false, rastreado: false, cargaDescarga: /carga|descarga/i.test(servico)
+  };
 }

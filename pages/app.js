@@ -260,25 +260,30 @@ const TELAS = {
    ===================================================================== */
 let wiz = null;   // { s, passo, dados, contato }
 
+// Campo condicional: se: [chave, começo do valor] mostra o campo só quando a outra escolha combina.
+const visivel = (c, dados) => !c.se || String(dados?.[c.se[0]] || '').startsWith(c.se[1]);
+const camposVisiveis = (s, dados) => s.campos.filter(c => visivel(c, dados));
+
 function campoHTML(c, val) {
   const id = 'f_' + c.k, req = c.req ? ' <span class="text-md-red" aria-hidden="true">*</span>' : '';
   const label = `<label for="${id}" class="mb-1.5 block text-sm font-semibold">${esc(c.l)}${req}</label>`;
   const v = esc(val || '');
   const obrigatorio = c.req ? 'required' : '';
-  if (c.type === 'select') return `<div>${label}<select id="${id}" data-k="${c.k}" ${obrigatorio} class="field"><option value="">Selecione…</option>${c.opts.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
-  if (c.type === 'chips') return `<div><p class="mb-1.5 text-sm font-semibold" id="${id}_rotulo">${esc(c.l)}${req}${c.req ? '<span class="sr-only"> (obrigatório)</span>' : ''}</p><div class="flex flex-wrap gap-2" id="${id}" role="group" aria-labelledby="${id}_rotulo">${c.opts.map(o => `<button type="button" class="chip min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-chip="${c.k}" data-v="${esc(o)}" aria-pressed="${o === val}">${esc(o)}</button>`).join('')}</div></div>`;
+  if (c.type === 'select') return `<div>${label}<select id="${id}" data-k="${c.k}" ${obrigatorio} class="field"><option value="">Selecione…</option>${c.opts.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : ''}</div>`;
+  const ajuda = c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : '';
+  if (c.type === 'chips') return `<div><p class="mb-1.5 text-sm font-semibold" id="${id}_rotulo">${esc(c.l)}${req}${c.req ? '<span class="sr-only"> (obrigatório)</span>' : ''}</p><div class="flex flex-wrap gap-2" id="${id}" role="group" aria-labelledby="${id}_rotulo">${c.opts.map(o => `<button type="button" class="chip min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-chip="${c.k}" data-v="${esc(o)}" aria-pressed="${o === val}">${esc(o)}</button>`).join('')}</div>${ajuda}</div>`;
   if (c.type === 'textarea') return `<div>${label}<textarea id="${id}" data-k="${c.k}" ${obrigatorio} rows="3" maxlength="1000" class="field resize-y" placeholder="${esc(c.ph || '')}">${v}</textarea></div>`;
   const extra = c.type === 'number' ? 'inputmode="numeric" min="0"' : '';
-  return `<div>${label}<input id="${id}" data-k="${c.k}" ${obrigatorio} type="${c.type}" ${extra} maxlength="120" class="field" value="${v}" placeholder="${esc(c.ph || '')}"></div>`;
+  return `<div>${label}<input id="${id}" data-k="${c.k}" ${obrigatorio} type="${c.type}" ${extra} maxlength="120" class="field" value="${v}" placeholder="${esc(c.ph || '')}">${c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : ''}</div>`;
 }
 
-function desenharPasso(focarEtapa = false) {
+function desenharPasso(focarEtapa = false, rolar = true) {
   const { s, passo } = wiz;
   const titulos = ['Detalhes do serviço', 'Seus dados', 'Revise e envie'];
   $('passoTxt').textContent = `Etapa ${passo + 1} de 3 · ${titulos[passo]}`;
   $('barra').style.width = ((passo + 1) / 3 * 100) + '%';
   let corpo = '';
-  if (passo === 0) corpo = s.campos.map(c => campoHTML(c, wiz.dados[c.k])).join('');
+  if (passo === 0) corpo = camposVisiveis(s, wiz.dados).map(c => campoHTML(c, wiz.dados[c.k])).join('');
   if (passo === 1) {
     const ct = wiz.contato;
     corpo = [
@@ -309,7 +314,7 @@ function desenharPasso(focarEtapa = false) {
       </button>
     </div>`;
   icons();
-  window.scrollTo(0, 0);
+  if (rolar) window.scrollTo(0, 0);
   if (focarEtapa) $('passoTxt').focus({ preventScroll: true });
 }
 
@@ -334,7 +339,7 @@ function validar() {
     campo.setAttribute('aria-describedby', aviso.id);
   };
   if (wiz.passo === 0) {
-    wiz.s.campos.filter(c => c.req && !wiz.dados[c.k]).forEach(c => marcar(c.k, c.l));
+    camposVisiveis(wiz.s, wiz.dados).filter(c => c.req && !wiz.dados[c.k]).forEach(c => marcar(c.k, c.l));
   }
   if (wiz.passo === 1) {
     if (!wiz.contato.nome) marcar('nome', 'Nome / Empresa');
@@ -352,7 +357,7 @@ function validar() {
 
 function linhasResumo() {
   const r = [['Serviço', wiz.s.t]];
-  wiz.s.campos.forEach(c => {
+  camposVisiveis(wiz.s, wiz.dados).forEach(c => {
     let v = wiz.dados[c.k];
     if (!v) return;
     if (c.type === 'date') v = dataBR(v);
@@ -369,7 +374,7 @@ function enviar() {
   btn.disabled = true; btn.textContent = 'Enviando…';
   const s = wiz.s, d = wiz.dados, ct = wiz.contato;
   const detalhes = {};
-  s.campos.forEach(c => { if (d[c.k] && c.k !== 'obs') detalhes[c.l] = c.type === 'date' ? dataBR(d[c.k]) : d[c.k]; });
+  camposVisiveis(s, d).forEach(c => { if (d[c.k] && c.k !== 'obs') detalhes[c.l] = c.type === 'date' ? dataBR(d[c.k]) : d[c.k]; });
   detalhes['Retorno por'] = ct.pref || 'WhatsApp';
   const resumo = Object.entries(detalhes).filter(([k]) => k !== 'Retorno por').map(([k, v]) => `${k}: ${v}`).join('\n');
 
@@ -450,6 +455,13 @@ document.addEventListener('click', ev => {
     const k = chip.dataset.chip;
     chip.parentElement.querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', b === chip));
     if (wiz) (wiz.passo === 0 ? wiz.dados : wiz.contato)[k] = chip.dataset.v;
+    // Uma escolha que mostra ou esconde outros campos redesenha a etapa, sem perder o que já foi digitado.
+    if (wiz?.passo === 0 && wiz.s.campos.some(c => c.se?.[0] === k)) {
+      lerPasso();
+      wiz.dados[k] = chip.dataset.v;
+      desenharPasso(false, false);
+      $('f_' + k)?.querySelector(`[data-v="${CSS.escape(chip.dataset.v)}"]`)?.focus();
+    }
     return;
   }
   const ir = ev.target.closest('[data-ir]');

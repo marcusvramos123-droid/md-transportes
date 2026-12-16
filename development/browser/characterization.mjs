@@ -166,6 +166,8 @@ test('App preserva catálogo, mensagens do formulário, protocolo e histórico',
   await page.locator('#wizErro').waitFor({ state: 'visible' });
   await page.locator('#f_origem').fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   await page.locator('#f_nome').fill('Cliente sintético');
   await page.locator('#f_whats').fill('92900000000');
@@ -245,6 +247,8 @@ test('App usa WhatsApp quando o Firestore recusa a gravação', async t => {
   await page.evaluate(() => { mdFixture.denyWrite = true; });
   await page.locator('#f_origem').fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   await page.locator('#f_nome').fill('Cliente sintético');
   await page.locator('#f_whats').fill('92900000000');
@@ -494,8 +498,29 @@ test('Atalho preserva a rota da PWA e o formulário associa erro e campo obrigat
   assert.ok(await origem.evaluate(el => el.required && el === document.activeElement));
   await origem.fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   assert.ok(await page.locator('#passoTxt').evaluate(el => el === document.activeElement));
+});
+
+test('Cotação de coleta: carro dedicado pede veículo e medidas; distribuição não', async t => {
+  const { page, open } = await scenario(t);
+  await open('/app.html#c-coleta');
+  await page.locator('#f_origem').fill('Origem sintética');
+  assert.equal(await page.locator('#f_veiculo').count(), 0);
+  await page.locator('[data-chip="transporte"][data-v^="Carro dedicado"]').click();
+  await page.locator('#f_veiculo').waitFor();
+  assert.equal(await page.locator('#f_origem').inputValue(), 'Origem sintética');
+  assert.equal(await page.locator('#f_medidas').count(), 1);
+  assert.equal(await page.locator('#f_horario').count(), 1);
+  await page.locator('#btnAvancar').click();
+  const erro = await page.locator('#wizErro').textContent();
+  assert.match(erro, /Veículo/);
+  assert.match(erro, /Medidas da mercadoria/);
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_veiculo').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#f_medidas').count(), 0);
 });
 
 test('Admin alterna abas pelo teclado e devolve foco ao fechar ordens', async t => {

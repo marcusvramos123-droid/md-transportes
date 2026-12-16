@@ -162,6 +162,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
       return {
         modalidade: f.elements.modalidade.value, peso: f.elements.peso.value || '0', veiculo: f.elements.veiculo.value,
         horasExtras: Number(f.elements.horasExtras.value || 0), ajudantes: Number(f.elements.ajudantes.value || 0),
+        diarias: Number(f.elements.diarias.value || 1),
         fimDeSemana: f.elements.fimDeSemana.checked, mercado: f.elements.mercado.checked,
         rastreado: f.elements.rastreado.checked, cargaDescarga: f.elements.cargaDescarga.checked
       };
@@ -169,10 +170,10 @@ export function instalarAutomacao(cliente, equipeAtiva) {
     function atualizar(f) {
       const m = f.elements.modalidade.value;
       const mostra = { peso: m === 'distribuicao', veiculo: m === 'dedicado', horasExtras: m !== 'maoDeObra',
-        ajudantes: m === 'dedicado' || m === 'maoDeObra', fimDeSemana: m !== 'maoDeObra', mercado: m !== 'maoDeObra',
+        ajudantes: m === 'dedicado' || m === 'maoDeObra', diarias: m === 'maoDeObra', fimDeSemana: m !== 'maoDeObra', mercado: m !== 'maoDeObra',
         rastreado: m === 'dedicado', cargaDescarga: m === 'container' };
       for (const [k, v] of Object.entries(mostra)) f.querySelector(`[data-campo="${k}"]`).hidden = !v;
-      f.querySelector('[data-ajudantes-rotulo]').textContent = m === 'maoDeObra' ? 'Quantidade de ajudantes' : 'Ajudantes extras (além do incluso)';
+      f.querySelector('[data-ajudantes-rotulo]').textContent = m === 'maoDeObra' ? 'Quantidade de ajudantes' : 'Ajudantes extras (por diária, além do 1 incluso)';
       const previa = f.querySelector('[data-previa]');
       try {
         const r = calcularTabelaMD(tabela, dadosDoForm(f));
@@ -189,9 +190,10 @@ export function instalarAutomacao(cliente, equipeAtiva) {
         ${campo('Tipo de serviço', `<select class="${input}" name="modalidade">${MODALIDADES_MD.map(([v, t]) => `<option value="${v}" ${v === s.modalidade ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
         <div class="grid gap-2 sm:grid-cols-2">
           <div data-campo="peso">${campo('Peso (kg)', `<input class="${input}" name="peso" inputmode="decimal" value="${esc(s.peso)}">`)}</div>
-          <div data-campo="veiculo">${campo('Veículo', `<select class="${input}" name="veiculo">${VEICULOS_MD.map(([v, t]) => `<option value="${v}" ${v === s.veiculo ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
+          <div data-campo="veiculo">${campo(s.veiculoEscolhido ? 'Veículo (escolhido pelo cliente)' : 'Veículo', `<select class="${input}" name="veiculo">${VEICULOS_MD.map(([v, t]) => `<option value="${v}" ${v === s.veiculo ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
           <div data-campo="horasExtras">${campo('Horas extras', `<input class="${input}" name="horasExtras" type="number" min="0" max="48" value="${s.horasExtras}">`)}</div>
           <div data-campo="ajudantes"><label class="block text-sm font-semibold"><span data-ajudantes-rotulo></span><input class="${input}" name="ajudantes" type="number" min="0" max="200" value="${s.ajudantes}"></label></div>
+          <div data-campo="diarias">${campo('Diárias', `<input class="${input}" name="diarias" type="number" min="1" max="365" value="${s.diarias}">`)}</div>
         </div>
         ${chk('fimDeSemana', 'Sábado, domingo ou feriado', s.fimDeSemana)}
         ${chk('mercado', 'Entrega em mercado', s.mercado)}
@@ -205,7 +207,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
       f.addEventListener('change', () => atualizar(f));
       atualizar(f);
       await historico();
-      tela.aviso('Os campos já vêm do pedido do cliente. Confira, ajuste e registre.');
+      tela.aviso('Os campos já vêm do pedido do cliente. Confira o veículo pelas medidas informadas, ajuste se precisar e registre.');
     } catch (e) { falha(tela, e); }
     tela.el.addEventListener('submit', async ev => {
       ev.preventDefault();
