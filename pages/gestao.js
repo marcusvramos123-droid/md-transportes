@@ -516,6 +516,7 @@ if (!firebaseConfigurado()) {
   const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
   const ms = t => t?.toMillis ? t.toMillis() : Date.now();
   const mapa = x => x.lat ? `<a href="/simular/mapa?q=${Number(x.lat)},${Number(x.lng)}" target="_blank" rel="noopener" class="font-semibold text-amber-600 underline">ver no mapa</a>` : '<span class="text-slate-400">sem localização</span>';
+  const diaRelativo = n => { const d = new Date(diaHoje() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '', eqSenhaUid = null;
   function ouvirEquipe() {
     if (eqDiaOuvido === eqDia) return;
@@ -551,6 +552,7 @@ if (!firebaseConfigurado()) {
             <p class="mt-1 break-all font-mono text-[10px] text-slate-400">${esc(n.chave)}</p></div>
             <div class="flex shrink-0 flex-col gap-2">${n.foto ? `<button data-ver="${esc(n.id)}" data-col="e" aria-label="Ver canhoto"><img src="${esc(n.foto)}" alt="Canhoto" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></button>` : ''}${n.fotoNota ? `<button data-ver="${esc(n.id)}" data-col="e" data-campo="fotoNota" aria-label="Ver a nota conferida"><img src="${esc(n.fotoNota)}" alt="Nota conferida" class="h-16 w-16 rounded-lg object-cover ring-1 ring-emerald-300"></button>` : ''}</div>
           </div></li>`).join('')}</ul>` : `<p class="mt-4 text-sm text-slate-500">${eqFiltro === 'rota' ? 'Nenhuma nota em rota agora.' : 'Nenhuma entrega registrada ainda.'}</p>`}
+      <p class="mt-4 rounded-xl bg-sky-50 p-3 text-sm text-slate-600">Aqui aparecem só as <b>notas fiscais</b> bipadas pela equipe. Serviços sem nota (mão de obra, carga e descarga, viagens) ficam em <button type="button" data-lista-ordens class="font-bold text-amber-600 underline">Ordens de serviço</button>, com o status de cada um.</p>
       </section>`;
     }
     if (sub === 'equipe-pessoas') {
@@ -590,6 +592,10 @@ if (!firebaseConfigurado()) {
     return topo + `<section class="p-4">
       <div class="flex items-end gap-2">
         <div class="flex-1"><label for="eqDia" class="mb-1 block text-sm font-semibold">Dia</label><input id="eqDia" type="date" class="field" value="${esc(eqDia)}"></div>
+        <div class="flex shrink-0 gap-1">
+          <button type="button" data-eq-dia="0" class="min-h-[50px] rounded-xl px-3 text-sm font-bold ${eqDia === diaHoje() ? 'bg-amber-500 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}">Hoje</button>
+          <button type="button" data-eq-dia="-1" class="min-h-[50px] rounded-xl px-3 text-sm font-bold ${eqDia === diaRelativo(-1) ? 'bg-amber-500 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}">Ontem</button>
+        </div>
         <button id="eqCsv" class="min-h-[50px] shrink-0 rounded-xl bg-white px-3 text-sm font-bold text-amber-600 ring-1 ring-slate-200"><i data-lucide="download" class="mr-1 inline h-4 w-4"></i>Mês (planilha)</button>
       </div>
       ${grupos.length ? grupos.map(g => { const h = horasDe(g.lista); return `
@@ -601,7 +607,7 @@ if (!firebaseConfigurado()) {
               <div class="flex-1 text-sm"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hh(p.createdAt)}</p>
               <p class="text-xs text-slate-500">${p.endereco ? esc(p.endereco) + ' · ' : ''}${p.obs ? esc(p.obs) + ' · ' : ''}${mapa(p)}${p.precisao ? ' · ±' + Number(p.precisao) + ' m' : ''}</p></div>
             </li>`).join('')}</ul>
-        </div>`; }).join('') : '<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado neste dia.</p>'}
+        </div>`; }).join('') : `<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado ${eqDia === diaHoje() ? 'hoje ainda' : 'neste dia'}.${eqDia === diaHoje() ? ' <button type="button" data-eq-dia="-1" class="font-bold text-amber-600 underline">Ver ontem</button>' : ''}</p>`}
       ${faltam.length && eqDia === diaHoje() ? `<p class="mt-4 text-sm text-slate-500">Sem registro hoje: ${faltam.map(p => esc(p.nome)).join(', ')}</p>` : ''}
     </section>`;
   }
@@ -674,6 +680,11 @@ if (!firebaseConfigurado()) {
     if (at) { try { await equipe.alterarAcesso(at.dataset.ativo, at.dataset.v === '1'); } catch (e) { alert('Não foi possível salvar.'); } }
   });
   document.addEventListener('change', ev => { if (ev.target.id === 'eqDia' && ev.target.value) { eqDia = ev.target.value; ouvirEquipe(); rota(true); } });
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest?.('[data-eq-dia]');
+    if (!b) return;
+    eqDia = diaRelativo(Number(b.dataset.eqDia)); ouvirEquipe(); rota(true);
+  });
   document.addEventListener('submit', ev => { if (ev.target.id === 'formPessoa') { ev.preventDefault(); cadastrarPessoa(); } });
   let trocandoSenha = false;
   async function salvarSenha(form) {
