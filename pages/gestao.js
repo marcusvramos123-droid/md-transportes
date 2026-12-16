@@ -208,11 +208,15 @@ if (!firebaseConfigurado()) {
       </span>
     </a>`;
 
+  // Pedido que chegou com orçamento calculado pela tabela e ainda espera a confirmação do dono.
+  const precisaConfirmarPreco = p => !!p.sugestao && Number.isFinite(p.sugestao.total) && !p.estimativaAprovada &&
+    !p.ordemId && ['nova', 'orcamento'].includes(p.status);
   function precisaAtencao() {
     const lista = [];
     const agora = Date.now();
     pedidos.forEach(p => {
-      if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${relativo(desde(p)).replace('há ', '')}`]);
+      if (precisaConfirmarPreco(p)) lista.push([p, `Confirme o preço sugerido: ${fmtR(p.sugestao.total / 100)}`]);
+      else if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${relativo(desde(p)).replace('há ', '')}`]);
       if (p.status === 'orcamento' && horas(p) > 48) lista.push([p, 'Orçamento sem retorno há mais de 2 dias: lembre o cliente']);
       if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, 'A data agendada já passou: inicie ou remarque']);
       if (p.status === 'concluida' && !p.posVenda && horas(p) > 24 && horas(p) < 24 * 30) lista.push([p, 'Falta o pós-venda (pedir avaliação)']);
@@ -449,7 +453,12 @@ if (!firebaseConfigurado()) {
 
       <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
         ${p.ordemId ? `<p class="mb-2 text-sm text-slate-600">A etapa acompanha a ordem vinculada.</p>${botaoOrdem(p)}${p.status === 'concluida' ? cardEtapa(p) : ''}`
-          : `<div class="mb-2">${botaoOrdem(p)} ${botaoEstimativa(p)}</div>${cardEtapa(p)}`}
+          : `${precisaConfirmarPreco(p) ? `<div class="mb-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
+              <p class="text-sm font-semibold text-amber-800">Preço sugerido pela tabela da MD</p>
+              <p class="font-display text-3xl font-bold">${fmtR(p.sugestao.total / 100)}</p>
+              <p class="mt-1 text-sm text-slate-600">Calculado sozinho quando o pedido chegou. Confira se bate e aprove antes de enviar ao cliente.</p>
+              <button type="button" data-automacao="estimativa" data-cotacao="${esc(p.id)}" class="md-button mt-3 w-full">Conferir e confirmar preço</button>
+            </div>` : ''}<div class="mb-2">${botaoOrdem(p)} ${botaoEstimativa(p)}</div>${cardEtapa(p)}`}
         ${!p.ordemId ? `<details class="mt-4 border-t border-slate-100 pt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Mudar a etapa manualmente</summary>
           <div class="mt-2 grid grid-cols-2 gap-2">${etapasDaCotacao(p.status).filter(k => !(p.rastreioHash && k === 'agendado' && k !== p.status)).map(k => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}" ${p.status === k ? 'disabled' : ''}>${esc(STATUS[k] || k)}</button>`).join('')}</div>
         </details>` : ''}

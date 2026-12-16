@@ -268,7 +268,17 @@ test('Push concorrente reserva um envio, usa somente dados canônicos e remove i
   const json = await Promise.all(respostas.map(r => r.json()));
   assert.equal(json.filter(r => r.duplicado).length, 5);
   assert.equal(saidas.length, 1);
-  assert.equal(saidas[0].titulo, 'Novo pedido · Viagem/Frete');
+  assert.equal(saidas[0].titulo, 'Novo pedido · confirme o preço');
+  assert.match(saidas[0].corpo, /Viagem\/Frete · Sugestão R\$\s?361,00/);
+  // O pedido já chega com a estimativa automática pela tabela da MD, aguardando aprovação do dono.
+  const pedido = (await services.db.doc(`cotacoes/${id}`).get()).data();
+  assert.equal(pedido.sugestao.total, 36100);
+  assert.equal(pedido.status, 'nova');
+  assert.equal(pedido.estimativaAprovada, undefined);
+  const est = (await services.db.doc(`cotacoes/${id}/estimativas/${pedido.sugestao.estimativa}`).get()).data();
+  assert.equal(est.estado, 'estimada');
+  assert.equal(est.automatica, true);
+  assert.equal(est.composicao.total, 36100);
   assert.equal(saidas[0].tag, id);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, outroAdmin, 'DELETE'))).status, 403);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, admin, 'DELETE'))).status, 200);

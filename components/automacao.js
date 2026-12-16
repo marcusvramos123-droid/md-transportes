@@ -140,7 +140,7 @@ export function instalarAutomacao(cliente, equipeAtiva) {
         : Object.entries(c.parcelas).map(([k, v]) => `<p class="text-sm">${etiquetas[k]}: ${money(v)}</p>`).join('') +
           `<p class="text-sm">Complemento do mínimo: ${money(c.complementoMinimo)}</p>`;
       tela.corpo.querySelector('[data-resultado]').innerHTML = `<section class="${caixa}">
-        <h3 class="font-bold">Estimativa registrada · ${money(c.total)}</h3>${linhas}
+        <h3 class="font-bold">${e.automatica ? 'Calculado na chegada do pedido' : 'Estimativa registrada'} · ${money(c.total)}</h3>${linhas}
         ${e.estado === 'aprovada' ? `<p class="font-semibold">Valor aprovado: ${money(e.totalAprovado)}. Use em "Enviar orçamento no WhatsApp".</p>`
         : `<form data-aprovar class="space-y-2">
           ${campo('Ajustar valor (opcional, R$)', `<input name="valorManual" class="${input}" inputmode="decimal" placeholder="${reais(c.total)}">`)}
@@ -206,8 +206,16 @@ export function instalarAutomacao(cliente, equipeAtiva) {
       f.addEventListener('input', () => atualizar(f));
       f.addEventListener('change', () => atualizar(f));
       atualizar(f);
-      await historico();
-      tela.aviso('Os campos já vêm do pedido do cliente. Confira o veículo pelas medidas informadas, ajuste se precisar e registre.');
+      const info2 = await historico();
+      // Sugestão automática da chegada: já aparece pronta para o dono conferir e aprovar.
+      const automatica = !info2.vigente && info2.registros.find(e => e.automatica && e.estado === 'estimada');
+      if (automatica) {
+        mostrar(automatica);
+        tela.corpo.querySelector('[data-resultado]').scrollIntoView({ block: 'nearest' });
+        tela.aviso('Este preço foi calculado sozinho pela tabela quando o pedido chegou. Se bater, toque em Aprovar. Para mudar, ajuste os campos e registre de novo.');
+      } else {
+        tela.aviso('Os campos já vêm do pedido do cliente. Confira o veículo pelas medidas informadas, ajuste se precisar e registre.');
+      }
     } catch (e) { falha(tela, e); }
     tela.el.addEventListener('submit', async ev => {
       ev.preventDefault();

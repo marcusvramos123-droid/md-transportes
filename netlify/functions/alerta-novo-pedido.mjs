@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { chavesPush, corpoJson, handler, HttpError, metodo, resposta, servicos, validarOrigem } from './_comum.mjs';
 import { enviarReservado, reservarEnvio } from './_push.mjs';
+import { sugerirOrcamento } from './_sugestao.mjs';
 
 async function prepararEnvio() {
   const { subject, publicKey, privateKey } = await chavesPush();
@@ -22,7 +23,8 @@ export function alertaNovoPedido(getServices = servicos, prepare = prepararEnvio
     const send = await prepare();
     const reserva = await reservarEnvio(db, id, prova, clock());
     if (!reserva) return resposta(200, { ok: true, duplicado: true });
-    const resultado = await enviarReservado({ db, auth, send }, id, reserva);
+    const sugestao = await sugerirOrcamento(db, id, reserva.cotacao);
+    const resultado = await enviarReservado({ db, auth, send }, id, reserva, sugestao);
     return resposta(resultado.falhas ? 502 : 200, { ok: resultado.falhas === 0, ...resultado });
   });
 }

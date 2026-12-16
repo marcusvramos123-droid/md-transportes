@@ -77,7 +77,7 @@ export async function reservarEnvio(db, id, prova, now) {
     if (n >= 60 || (anterior?.hora && anterior.hora > hora)) throw new HttpError(429, 'limite');
     tx.set(janela, { hora, n: n + 1 });
     tx.create(envio, { estado: 'reservado', criadoEm: new Date(now) });
-    return { servico: d.servico, envio };
+    return { servico: d.servico, envio, cotacao: d };
   });
 }
 
@@ -111,11 +111,15 @@ export async function enviarParaAdmins({ db, auth, send }, payload, interessado 
   return { enviados, falhas };
 }
 
-export async function enviarReservado({ db, auth, send }, id, reserva) {
+export async function enviarReservado({ db, auth, send }, id, reserva, sugestao = null) {
   // Reserva durável antes de efeitos externos. Uma tentativa incerta nunca é reenviada.
+  const protocolo = `MD-${id.slice(-6).toUpperCase()}`;
+  const valor = Number.isSafeInteger(sugestao)
+    ? (sugestao / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null;
   const payload = JSON.stringify({
-    titulo: `Novo pedido · ${reserva.servico}`,
-    corpo: `Protocolo MD-${id.slice(-6).toUpperCase()} — toque para abrir`,
+    titulo: valor ? `Novo pedido · confirme o preço` : `Novo pedido · ${reserva.servico}`,
+    corpo: valor ? `${protocolo} · ${reserva.servico} · Sugestão ${valor} — toque para conferir e aprovar`
+      : `Protocolo ${protocolo} — toque para abrir`,
     url: `gestao.html#p-${id}`,
     tag: id
   });
