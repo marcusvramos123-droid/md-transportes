@@ -12,6 +12,7 @@ import { renderizarIcones as icons } from '../components/icons.js';
 import { administrador } from '../operacao.js';
 import { criarBloqueio } from '../components/bloqueio.js';
 import { escritorio, podeTriar } from '../utils/papeis.js';
+import { notificacoesDaEquipe } from '../services/notificacoes.js';
 
 ativarAtalhoConteudo();
 
@@ -139,7 +140,14 @@ vincularLogin($('loginForm'),
     m.textContent = e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'Usuário ou senha incorretos.';
     m.className = 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
   });
-const sair = () => { bloqueio.aoSair(); try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
+const avisos = notificacoesDaEquipe(auth);
+const sair = async () => {
+  bloqueio.aoSair();
+  try { localStorage.removeItem('md_equipe'); } catch (e) {}
+  // Tira o celular da lista de avisos desta pessoa antes de sair (celular compartilhado).
+  await Promise.race([avisos.sairDoAparelho(), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+  signOut(auth);
+};
 const bloqueio = criarBloqueio({ uid: () => eu?.uid || null, nome: () => perfil?.nome || '', sair: () => sair() });
 $('bloqueio').addEventListener('click', () => { void bloqueio.configurar(); });
 $('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair); $('sairDono').addEventListener('click', () => { try { localStorage.removeItem('md_dono'); } catch (e) {} signOut(auth); });
@@ -187,6 +195,7 @@ onIdTokenChanged(auth, async user => {
     document.querySelector('nav[aria-label="Navegação da equipe"]')?.classList.toggle('hidden', soPonto());
     document.querySelector('.tabbtn[data-tab="entregas"]')?.classList.toggle('hidden', doEscritorio());
     show('vApp'); ouvir(); rota(); icons(); ligarGps(); sincronizarFila();
+    if (!soPonto()) void avisos.renovar();
     bloqueio.aoEntrar();
   }, semAcesso);
 });
@@ -224,6 +233,20 @@ function ouvir() {
 }
 
 /* ---------- Telas ---------- */
+// Convite para ligar a notificação nativa (tarefa nova / ordem para conferir com o app fechado).
+function cartaoAvisos() {
+  const e = avisos.estado(eu?.uid);
+  const caixa = conteudo => `<div class="mt-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-300">${conteudo}</div>`;
+  if (e === 'desligado') return caixa(`<p class="font-bold">Receba as tarefas no celular</p>
+    <p class="mt-1">Aviso na tela do celular quando chegar ${doEscritorio() ? 'ordem para conferir' : 'tarefa nova'}, mesmo com o app fechado.</p>
+    <button type="button" id="ativarAvisos" class="mt-3 min-h-[44px] w-full rounded-xl bg-amber-500 px-4 font-bold text-white">Ativar avisos</button>`);
+  if (e === 'instalar') return caixa(`<p class="font-bold">Avisos no iPhone</p>
+    <p class="mt-1">Toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>, abra o MD Equipe pelo ícone e ative os avisos.</p>`);
+  if (e === 'negado') return caixa(`<p class="font-bold">Avisos bloqueados</p>
+    <p class="mt-1">Libere em Configurações do celular → Notificações → MD Equipe (ou no navegador).</p>`);
+  return '';
+}
+
 function telaPonto() {
   const ultimo = pontos[pontos.length - 1];
   const proximo = ultimo && ultimo.tipo === 'entrada' ? 'saida' : 'entrada';
@@ -232,6 +255,7 @@ function telaPonto() {
   return `
   <section class="p-4">
     <p class="text-sm capitalize text-slate-500">${esc(dataTxt)}</p>
+    ${soPonto() ? '' : cartaoAvisos()}
     ${tarefasNovas && !soPonto() ? `<a href="#tarefas" class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-md-red p-4 font-bold text-white">
       <span>${doEscritorio() ? (tarefasNovas === 1 ? '1 ordem para conferir' : `${tarefasNovas} ordens para conferir`)
         : tarefasNovas === 1 ? 'Você tem 1 tarefa nova' : `Você tem ${tarefasNovas} tarefas novas`}</span><span aria-hidden="true">Ver</span></a>` : ''}
@@ -522,3 +546,13 @@ async function fecharLeitor(chave) {
 }
 $('fecharLeitor').addEventListener('click', () => fecharLeitor());
 $('formChave').addEventListener('submit', async ev => { ev.preventDefault(); const v = $('chaveManual').value; if (await (leituraOrdem ? lerParaOrdem(v) : modoEntrega ? conferirNota(v, true) : somarNota(v))) $('chaveManual').value = ''; });
+
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest?.('#ativarAvisos');
+  if (!b) return;
+  b.disabled = true;
+  b.textContent = 'Ativando…';
+  const ok = await avisos.ativar();
+  if (!ok) { b.disabled = false; b.textContent = 'Não deu certo. Tentar de novo'; return; }
+  rota(true);
+});

@@ -12,6 +12,8 @@ import { alertaInscrever } from '../netlify/functions/alerta-inscrever.mjs';
 import { alertaNovoPedido } from '../netlify/functions/alerta-novo-pedido.mjs';
 import { equipeCadastrar } from '../netlify/functions/equipe-cadastrar.mjs';
 import { equipeSenha } from '../netlify/functions/equipe-senha.mjs';
+import { equipePush } from '../netlify/functions/equipe-push.mjs';
+import { enviarParaEquipe } from '../netlify/functions/_push.mjs';
 import { servicos } from '../netlify/functions/_comum.mjs';
 import { dadosExportados } from '../operacao.js';
 import { persistirCotacao } from '../firebase-config.js';
@@ -366,4 +368,50 @@ test('Service worker ignora payload inválido e limita abertura à Gestão local
   click({ notification: { close() {}, data: { url: 'https://outro.example.test/' } }, waitUntil });
   await tarefa;
   assert.deepEqual(rotas, [origin + '/gestao.html']);
+  // Aviso do MD Equipe: ícone da equipe e abre as tarefas.
+  push({ data: { json: () => ({ app: 'equipe', tag: id, titulo: 'Nova tarefa para você', corpo: 'MD-000009 · Coleta' }) }, waitUntil });
+  await tarefa;
+  assert.equal(notificacoes[1].opcoes.data.url, 'equipe.html#tarefas');
+  assert.equal(notificacoes[1].opcoes.icon, 'icons/equipe-192.png');
+  click({ notification: { close() {}, data: notificacoes[1].opcoes.data }, waitUntil });
+  await tarefa;
+  assert.deepEqual(rotas, [origin + '/gestao.html', origin + '/equipe.html#tarefas']);
+});
+
+test('MD Equipe inscreve o próprio celular e recebe aviso de tarefa; quem sai ou é bloqueado deixa de receber', async () => {
+  const r = await equipeCadastrar(() => services)(cadastro(registro('motorista-push')));
+  assert.equal(r.status, 200);
+  const { uid } = await r.json();
+  await services.auth.updateUser(uid, { password: senha });
+  const { email } = await services.auth.getUser(uid);
+  const app = initializeApp({ apiKey: 'demo-api-key', projectId }, 'push-equipe');
+  let token;
+  try {
+    const auth = getAuth(app);
+    connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
+    token = await (await signInWithEmailAndPassword(auth, email, senha)).user.getIdToken();
+  } finally { await deleteApp(app); }
+  const endpoint = equipePush(() => services, async () => ({ publicKey: 'chave-publica-fixture' }));
+  const chamar = (method, body, t = token) => endpoint(req('/api/equipe-push', { method, body, token: t }));
+  assert.equal((await chamar('GET', undefined, undefined)).status, 401);
+  assert.equal((await chamar('GET', undefined, admin)).status, 403, 'quem não é da equipe não inscreve');
+  assert.deepEqual(await (await chamar('GET')).json(), { chave: 'chave-publica-fixture' });
+  assert.equal((await chamar('POST', { inscricao: { ...inscricao('eq-1'), endpoint: 'https://outro.example.test/x' } })).status, 400);
+  for (const n of [1, 2, 3]) assert.equal((await chamar('POST', { inscricao: inscricao('eq-' + n) })).status, 200);
+  assert.equal((await chamar('POST', { inscricao: inscricao('eq-4') })).status, 409, 'até 3 aparelhos por pessoa');
+  assert.equal((await chamar('DELETE', { endpoint: inscricao('eq-3').endpoint })).status, 200);
+
+  const enviados = [];
+  const send = async (sub, payload) => {
+    if (sub.endpoint.endsWith('eq-2')) throw Object.assign(new Error('expirada'), { statusCode: 410 });
+    enviados.push([sub.endpoint, JSON.parse(payload)]);
+  };
+  const payload = JSON.stringify({ app: 'equipe', titulo: 'Nova tarefa para você', corpo: 'MD-X · Coleta', tag: '00000000000000000001' });
+  assert.deepEqual(await enviarParaEquipe({ db: services.db, send }, uid, payload), { enviados: 1, falhas: 0 });
+  assert.deepEqual(enviados.map(([e]) => e), [inscricao('eq-1').endpoint]);
+  assert.deepEqual(Object.keys((await services.db.doc(`_pushEquipe/${uid}`).get()).data().itens).length, 1, 'aparelho expirado sai da lista');
+  await services.db.doc(`equipe/${uid}`).update({ ativo: false });
+  assert.deepEqual(await enviarParaEquipe({ db: services.db, send }, uid, payload), { enviados: 0, falhas: 0 });
+  assert.equal(Object.keys((await services.db.doc(`_pushEquipe/${uid}`).get()).data().itens).length, 0, 'bloqueado deixa de receber');
+  assert.equal((await chamar('POST', { inscricao: inscricao('eq-5') })).status, 403);
 });
