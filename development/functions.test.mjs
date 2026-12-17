@@ -393,7 +393,7 @@ test('MD Equipe inscreve o próprio celular e recebe aviso de tarefa; quem sai o
   } finally { await deleteApp(app); }
   const endpoint = equipePush(() => services, async () => ({ publicKey: 'chave-publica-fixture' }));
   const chamar = (method, body, t = token) => endpoint(req('/api/equipe-push', { method, body, token: t }));
-  assert.equal((await chamar('GET', undefined, undefined)).status, 401);
+  assert.equal((await chamar('GET', undefined, null)).status, 401);
   assert.equal((await chamar('GET', undefined, admin)).status, 403, 'quem não é da equipe não inscreve');
   assert.deepEqual(await (await chamar('GET')).json(), { chave: 'chave-publica-fixture' });
   assert.equal((await chamar('POST', { inscricao: { ...inscricao('eq-1'), endpoint: 'https://outro.example.test/x' } })).status, 400);
