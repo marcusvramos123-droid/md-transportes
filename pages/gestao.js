@@ -2,16 +2,18 @@ import { instalarAutomacao, botoesAutomacao, botaoEstimativa } from '../componen
 import { instalarOrdens, botaoOrdem, botaoOrdens } from '../components/ordens.js';
 import { CAMPOS_CONFIG as CAMPOS, CONFIG_PADRAO, repositorioConfiguracao } from '../services/configuracao.js';
 import { CATALOGO, SERVICOS_PADRAO as SVC_PADRAO, iconeDoServico as iconeServico } from '../services/catalogo.js';
-import { protocoloDaCotacao as protocolo, somenteDigitos as soNum, diaOperacional as diaHoje, doisDigitos as zz, fmtCnpj } from '../utils/format.js';
+import { protocoloDaCotacao as protocolo, somenteDigitos as soNum, diaOperacional as diaHoje, doisDigitos as zz, fmtCnpj, fusoOperacional } from '../utils/format.js';
 import { notificacoesDaGestao } from '../services/notificacoes.js';
 import { repositorioEquipe, usuarioEquipe } from '../services/equipe.js';
 import { iniciarFirebase, firebaseConfigurado } from '../services/firebase.js';
 import { repositorioCotacoes } from '../services/cotacoes.js';
 import { vincularLogin } from '../components/login.js';
+import { criarBloqueio } from '../components/bloqueio.js';
 import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
 import { armazenamento as store } from '../utils/storage.js';
 import { STATUS_COTACAO as STATUS, administrador, apiAdministrativa, etapasDaCotacao, dadosExportados } from '../operacao.js';
+import { podeTriar } from '../utils/papeis.js';
 
 ativarAtalhoConteudo();
 
@@ -56,17 +58,21 @@ if (!firebaseConfigurado()) {
   });
 
   let pedidos = [], conhecidos = null, parar = null, filtro = 'todos', busca = '', confirmar = null;
+  let ordensAprovacao = [], pararOrdens = null;   // ordens conferidas pelo escritório, esperando a Gestão
   const rascunho = {};   // anotações digitadas e ainda não salvas, por pedido
   const pf = {};         // campos do pipeline (valor, data, equipe) digitados e ainda não enviados
-  const campo = (p, k) => pf[p.id]?.[k] ?? p[k] ?? '';
+  const campo = (p, k) => pf[p.id]?.[k] ?? (k === 'valor' && p.status === 'nova' && p.precoConfirmado != null ? p.precoConfirmado : p[k]) ?? '';
+  // Tempo decorrido em texto curto ("3 h", "2 dias") para frases como "Sem resposta há…".
+  const decorrido = p => { const h = horas(p); return h < 1 ? 'menos de 1 h' : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} ${Math.floor(h / 24) === 1 ? 'dia' : 'dias'}`; };
   const desde = p => p.etapaEm?.toDate ? p.etapaEm.toDate() : quando(p);
   const horas = p => (Date.now() - desde(p)) / 36e5;
 
   /* ---------------- login ---------------- */
   const msg = (t, ok) => { const e = $('loginMsg'); e.textContent = t; e.className = 'rounded-lg px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'); };
+  const bloqueio = criarBloqueio({ uid: () => uidGestao, nome: () => 'Gestão', sair: () => { void signOut(auth); } });
   vincularLogin($('loginForm'),
-    () => signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value),
-    () => msg('E-mail ou senha incorretos.'));
+    () => { bloqueio.confiarProximoLogin(); return signInWithEmailAndPassword(auth, $('email').value.trim(), $('senha').value); },
+    () => { bloqueio.aoSair(); msg('E-mail ou senha incorretos.'); });
   $('btnReset').addEventListener('click', async () => {
     const e = $('email').value.trim(); if (!e) return msg('Digite seu e-mail acima e toque de novo.');
     try { await sendPasswordResetEmail(auth, e); msg('Enviamos um link para criar uma nova senha.', true); } catch (er) { msg('Não foi possível enviar. Confira o e-mail.'); }
@@ -80,10 +86,11 @@ if (!firebaseConfigurado()) {
     if (ciclo !== sessao) return;
     if (!acesso || uidGestao !== user?.uid) {
       ordens.limpar(); automacao.limpar();
-      parar?.(); parar = null;
+      parar?.(); parar = null; pararOrdens?.(); pararOrdens = null; ordensAprovacao = [];
       eqParadas.forEach(f => f()); eqParadas = []; eqDiaOuvido = null;
       pedidos = []; eqPontos = []; eqEntregas = []; eqPessoas = [];
       uidGestao = null;
+      bloqueio.aoSair();
       $('tela').replaceChildren();
       try { localStorage.removeItem('md_dono'); } catch {}
     }
@@ -99,12 +106,18 @@ if (!firebaseConfigurado()) {
     uidGestao = user.uid;
     try { localStorage.setItem('md_dono', '1'); } catch {}
     show('vApp'); conhecidos = null; ouvir(); rota(); icons();
+    bloqueio.aoEntrar();
     if (alertasLigados()) inscreverPush().then(() => { if (location.hash === '#ajustes') rota(true); });
   });
 
   /* ---------------- pedidos em tempo real ---------------- */
   function ouvir() {
     $('sinal').textContent = 'Conectando…';
+    pararOrdens?.();
+    pararOrdens = onSnapshot(query(collection(db, 'ordens'), where('status', '==', 'aprovacao'), limit(100)), s => {
+      ordensAprovacao = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => o.status === 'aprovacao');
+      if (location.hash === '' || location.hash === '#inicio') rota(true);
+    }, e => console.warn(e));
     parar = cotacao.observar(400, registros => {
       pedidos = registros;
       const ids = new Set(pedidos.map(p => p.id));
@@ -181,12 +194,12 @@ if (!firebaseConfigurado()) {
       const pega = async nome => (await getDocs(collection(db, nome))).docs.map(d =>
         dadosExportados(d.id, d.data(), fotos));
       const dados = { geradoEm: new Date().toISOString(), sistema: 'MD Transportes', fotosIncluidas: !!fotos };
-      for (const c of ['cotacoes', 'equipe', 'ponto', 'entregas', 'config']) dados[c] = await pega(c);
+      for (const c of ['cotacoes', 'ordens', 'equipe', 'ponto', 'entregas', 'config']) dados[c] = await pega(c);
       const blob = new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = `backup-MD-${new Date().toISOString().slice(0, 10)}${fotos ? '-com-fotos' : ''}.json`; a.click();
       store.set('md_backup', Date.now());
-      msg.textContent = `✓ Backup baixado: ${dados.cotacoes.length} pedidos, ${dados.ponto.length} pontos, ${dados.entregas.length} entregas.`;
+      msg.textContent = `✓ Backup baixado: ${dados.cotacoes.length} pedidos, ${dados.ordens.length} ordens, ${dados.ponto.length} pontos, ${dados.entregas.length} entregas.`;
     } catch (e) { msg.textContent = 'Não foi possível: ' + (e.code || e.message); }
   }
   // Lembrete semanal de backup
@@ -204,13 +217,19 @@ if (!firebaseConfigurado()) {
       </span>
     </a>`;
 
+  // Pedido que chegou com orçamento calculado pela tabela e ainda espera a confirmação do dono.
+  const precisaConfirmarPreco = p => !!p.sugestao && Number.isFinite(p.sugestao.total) && !p.estimativaAprovada &&
+    !p.ordemId && p.status === 'nova';
   function precisaAtencao() {
     const lista = [];
     const agora = Date.now();
     pedidos.forEach(p => {
-      if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${relativo(desde(p)).replace('há ', '')}`]);
+      if (precisaConfirmarPreco(p)) lista.push([p, `Confirme o preço sugerido: ${fmtR(p.sugestao.total / 100)}`]);
+      else if (p.status === 'nova' && horas(p) > 2) lista.push([p, `Sem resposta há ${decorrido(p)}`]);
       if (p.status === 'orcamento' && horas(p) > 48) lista.push([p, 'Orçamento sem retorno há mais de 2 dias: lembre o cliente']);
-      if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, 'A data agendada já passou: inicie ou remarque']);
+      if (p.status === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) < agora - 3 * 36e5) lista.push([p, p.ordemId
+        ? 'A data da ordem já passou e o serviço não começou: confira com o funcionário ou reagende'
+        : 'A data agendada já passou: inicie ou remarque']);
       if (p.status === 'concluida' && !p.posVenda && horas(p) > 24 && horas(p) < 24 * 30) lista.push([p, 'Falta o pós-venda (pedir avaliação)']);
     });
     return lista;
@@ -243,17 +262,22 @@ if (!firebaseConfigurado()) {
     const ticket = entregues30.length ? entregues30.reduce((t, p) => t + Number(p.valor), 0) / entregues30.length : 0;
     const fatServ = CATALOGO.map(({ opt: s, icon: ic }) => [s, ic, entregues30.filter(p => p.servico === s).reduce((t, p) => t + Number(p.valor), 0)]).filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]);
     const fsMax = Math.max(1, ...fatServ.map(x => x[2]));
-    const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
-    const titulo = atencao.length ? `${atencao.length} ${atencao.length > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
+    const hora = agora.getHours(), saud = hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde';
+    const nAtencao = new Set(atencao.map(([p]) => p.id)).size;
+    const titulo = nAtencao ? `${nAtencao} ${nAtencao > 1 ? 'pedidos precisam' : 'pedido precisa'} de atenção`
       : novos ? `${novos} ${novos > 1 ? 'pedidos novos' : 'pedido novo'} para orçar` : 'Tudo em dia por aqui';
     return `
     <section class="bg-gradient-to-b from-sky-100 to-mist px-4 pb-2 pt-5">
       <p class="text-sm font-semibold text-slate-500">${saud}!</p>
       <h1 class="font-display text-[1.6rem] font-bold leading-tight">${titulo}</h1>
-      ${!alertasLigados() ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
-        <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">Ativar alerta de novo pedido</span><span class="block text-sm text-white">Som, vibração e aviso na tela</span></span></button>` : ''}
+      ${(!alertasLigados() || !store.get('md_push', false)) && !('Notification' in window && Notification.permission === 'denied') ? `<button id="btnLigarAlertas" class="press mt-4 flex w-full items-center gap-3 rounded-2xl bg-amber-500 p-4 text-left text-white">
+        <i data-lucide="bell-ring" class="h-6 w-6 shrink-0"></i><span><span class="block font-bold">${alertasLigados() ? 'Receber avisos com o app fechado' : 'Ativar avisos no celular'}</span><span class="block text-sm text-white">Pedido novo e preço para confirmar, mesmo com o app fechado</span></span></button>` : ''}
     </section>
 
+    ${ordensAprovacao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
+      <p class="font-bold">${ordensAprovacao.length === 1 ? '1 ordem conferida aguardando sua aprovação' : `${ordensAprovacao.length} ordens conferidas aguardando sua aprovação`}</p>
+      <p class="mt-1 text-sm text-slate-600">O escritório conferiu cliente, rota e notas. Aprove para liberar ao motorista, ou devolva com o motivo.</p>
+      <button type="button" data-lista-ordens data-filtro-inicial="aprovacao" class="md-button mt-3 w-full">Ver e aprovar</button></section>` : ''}
     ${atencao.length ? `<section class="mx-4 mt-3 rounded-2xl bg-white p-4 ring-1 ring-md-red/40">
       <h2 class="flex items-center gap-2 font-bold text-md-red"><i data-lucide="alert-triangle" class="h-5 w-5"></i>Precisa de atenção</h2>
       <div class="mt-2 divide-y divide-slate-100">${atencao.slice(0, 6).map(([p, m]) => `<a href="#p-${esc(p.id)}" class="flex items-center gap-3 py-2.5"><span class="flex-1"><span class="block text-sm font-bold">${esc(p.nome)} · ${esc(protocolo(p))}</span><span class="block text-xs text-slate-600">${esc(m)}</span></span><i data-lucide="chevron-right" class="h-4 w-4 text-slate-400"></i></a>`).join('')}</div>
@@ -337,12 +361,14 @@ if (!firebaseConfigurado()) {
     let corpo = '';
     if (p.status === 'nova') corpo = `
       <p class="mt-3 font-bold">Próximo passo: enviar o orçamento</p>
+      ${p.precoConfirmado != null ? `<p class="mt-1 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Preço confirmado: <b>${fmtR(p.precoConfirmado)}</b>. ${temWa
+        ? 'O cliente só recebe quando você tocar no botão abaixo.' : 'O pedido está sem WhatsApp: passe o valor ao cliente por ligação ou e-mail e toque em "Enviar orçamento" para registrar.'}</p>` : ''}
       ${lbl('Valor do orçamento (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
       ${lbl('Condições (opcional, vai na mensagem)', 'pf_cond')}${inp('cond', 'text', 'maxlength="200" placeholder="Ex.: inclui 2 ajudantes · válido por 7 dias"')}
       ${bt('orcar', 'Enviar orçamento' + w)}
       <div class="mt-2 flex gap-2">${sec('cancelar', 'Cancelar pedido')}</div>`;
     if (p.status === 'orcamento' && p.rastreioHash) corpo = `
-      <p class="mt-3 text-sm text-slate-600">Use a aprovação para programar a ordem do cliente.</p>
+      <p class="mt-3 text-sm text-slate-600">Orçamento de <b class="text-navy-900">${fmtR(p.valor)}</b> enviado há ${decorrido(p)}. Cliente aceitou? Toque em <b>Aprovar e criar ordem</b> acima.</p>
       <div class="mt-2 flex gap-2">${temWa ? sec('lembrar', 'Lembrar o cliente') : ''}${sec('recusou', 'Cliente recusou')}</div>`;
     if (p.status === 'orcamento' && !p.rastreioHash) corpo = `
       <p class="mt-3 text-sm text-slate-600">Orçamento de <b class="text-navy-900">${fmtR(p.valor)}</b> enviado ${relativo(desde(p))}.</p>
@@ -360,13 +386,17 @@ if (!firebaseConfigurado()) {
         <div class="mt-2 flex gap-2">${sec('remarcar', 'Salvar e avisar' + w)}</div>
       </details>`;
     if (p.status === 'andamento') corpo = `
-      <p class="mt-3 text-sm text-slate-600">Serviço em execução ${relativo(desde(p)).replace('há', 'desde há')}.</p>
+      <p class="mt-3 text-sm text-slate-600">Serviço em execução há ${decorrido(p)}.</p>
       ${lbl('Valor final cobrado (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
       <p class="mt-1 text-xs text-slate-500">Já vem com o valor do orçamento. Mude se o cliente pagou outro valor.</p>
       ${bt('concluir', temWa ? 'Concluir e avisar o cliente' : 'Concluir serviço')}`;
     if (p.status === 'concluida') corpo = p.posVenda
       ? `<p class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><i data-lucide="check-circle-2" class="h-5 w-5"></i>Pedido entregue e pós-venda feito.</p>`
       : `<p class="mt-3 font-bold">Último passo: pós-venda</p><p class="text-sm text-slate-600">Peça a avaliação e lembre do app para o próximo pedido.</p>${bt('posvenda', 'Pedir avaliação' + w)}`;
+    if (p.status === 'concluida' && p.ordemId) corpo += `
+      <details class="mt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Valor cobrado: ${p.valor ? fmtR(p.valor) : 'não informado'} · corrigir</summary>
+        ${lbl('Valor final cobrado (R$)', 'pf_valor')}${inp('valor', 'number', 'inputmode="decimal" min="0" step="0.01" placeholder="0,00"')}
+        <div class="mt-2 flex gap-2">${sec('valorfinal', 'Salvar valor')}</div></details>`;
     if (cancel) corpo = `<p class="mt-3 text-sm text-slate-600">Pedido cancelado.</p><div class="mt-2 flex gap-2">${sec('reabrir', 'Reabrir pedido')}</div>`;
     return `<p class="flex items-center justify-between font-bold"><span>Etapa do pedido</span>${badge(p.status)}</p><div class="mt-3">${trilha}</div>${corpo}
       ${!temWa && !cancel ? '<p class="mt-2 text-xs text-slate-500">O cliente não deixou WhatsApp: os botões só avançam a etapa.</p>' : ''}`;
@@ -387,6 +417,7 @@ if (!firebaseConfigurado()) {
     const v = { valor: campo(p, 'valor'), cond: campo(p, 'cond'), agendadoPara: campo(p, 'agendadoPara'), equipe: String(campo(p, 'equipe')).trim() };
     const erroEl = $('erroAcao'), avisa = t => { erroEl.textContent = t; erroEl.classList.remove('hidden'); };
     if (acao === 'orcar' && !(Number(v.valor) > 0)) return avisa('Digite o valor do orçamento.');
+    if (acao === 'valorfinal' && !(Number(v.valor) >= 0 && String(v.valor) !== '')) return avisa('Digite o valor cobrado.');
     if ((acao === 'agendar' || acao === 'remarcar') && !v.agendadoPara) return avisa('Escolha a data e a hora.');
     const etapa = s => ({ status: s, etapaEm: serverTimestamp() });
     const mud = {
@@ -396,6 +427,7 @@ if (!firebaseConfigurado()) {
       iniciar: etapa('andamento'),
       concluir: { ...etapa('concluida'), ...(Number(v.valor) >= 0 && v.valor !== '' && v.valor != null ? { valor: Math.round(Number(v.valor) * 100) / 100 } : {}) },
       posvenda: { posVenda: true },
+      valorfinal: { valor: Math.round(Number(v.valor) * 100) / 100 },
       cancelar: etapa('cancelada'), recusou: etapa('cancelada'), reabrir: etapa('nova'), lembrar: null
     }[acao];
     // Reserva a aba no gesto e só abre a conversa depois de salvar a etapa.
@@ -444,10 +476,19 @@ if (!firebaseConfigurado()) {
       </div>
 
       <div class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        ${p.ordemId ? `<p class="mb-2 text-sm text-slate-600">A etapa acompanha a ordem vinculada.</p>${botaoOrdem(p)}${p.status === 'concluida' ? cardEtapa(p) : ''}`
-          : `<div class="mb-2">${botaoOrdem(p)} ${botaoEstimativa(p)}</div>${cardEtapa(p)}`}
+        ${p.ordemId ? `<p class="mb-2 text-sm text-slate-600">${p.status === 'cancelada'
+            ? 'A ordem deste pedido foi cancelada. Para refazer, abra a ordem e toque em <b>Reabrir pedido</b>.'
+            : 'A etapa acompanha a ordem vinculada.'}</p>${botaoOrdem(p)}${p.status === 'concluida' ? cardEtapa(p) : ''}`
+          : `${precisaConfirmarPreco(p) ? `<div class="mb-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300">
+              <p class="text-sm font-semibold text-amber-800">Preço sugerido pela tabela da MD</p>
+              <p class="font-display text-3xl font-bold">${fmtR(p.sugestao.total / 100)}</p>
+              <p class="mt-1 text-sm text-slate-600">Calculado sozinho quando o pedido chegou. Confira se bate e aprove antes de enviar ao cliente.</p>
+              <button type="button" data-automacao="estimativa" data-cotacao="${esc(p.id)}" class="md-button mt-3 w-full">Conferir e confirmar preço</button>
+            </div>` : ''}<div class="mb-2">${botaoOrdem(p)} ${botaoEstimativa(p)}</div>${cardEtapa(p)}`}
         ${!p.ordemId ? `<details class="mt-4 border-t border-slate-100 pt-3"><summary class="cursor-pointer text-sm font-semibold text-slate-500">Mudar a etapa manualmente</summary>
-          <div class="mt-2 grid grid-cols-2 gap-2">${etapasDaCotacao(p.status).filter(k => !(p.rastreioHash && k === 'agendado' && k !== p.status)).map(k => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}" ${p.status === k ? 'disabled' : ''}>${esc(STATUS[k] || k)}</button>`).join('')}</div>
+          <div class="mt-2 grid grid-cols-2 gap-2">${etapasDaCotacao(p.status).filter(k => !(p.rastreioHash && k === 'agendado' && k !== p.status))
+            // Sem valor, "Orçamento enviado" deixaria o pedido sem preço para sempre (a ordem trava o valor).
+            .filter(k => !(k === 'orcamento' && p.status !== 'orcamento' && !(Number(p.valor) > 0))).map(k => `<button class="st min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold" data-status="${k}" aria-pressed="${p.status === k}" ${p.status === k ? 'disabled' : ''}>${esc(STATUS[k] || k)}</button>`).join('')}</div>
         </details>` : ''}
         <label for="notas" class="mt-4 block font-bold">Anotações internas</label>
         <textarea id="notas" rows="3" maxlength="2000" class="field mt-2 text-sm" placeholder="Valor passado, data combinada, placa do caminhão…">${esc(rascunho[p.id] ?? p.notas ?? '')}</textarea>
@@ -465,10 +506,11 @@ if (!firebaseConfigurado()) {
     return `
     <section class="space-y-4 p-4">
       <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        <p class="font-bold">Alertas de novo pedido</p>
+        <p class="font-bold">Avisos no celular</p>
+        <p class="mt-1 text-sm text-slate-600">Pedido novo e preço sugerido para você confirmar.</p>
         <p class="mt-1 text-sm text-slate-600">${alertasLigados() ? (store.get('md_push', false) ? 'Ligados: o aviso chega neste celular mesmo com o app fechado.' : 'Ligados com o app aberto. Para receber com o app fechado, permita as notificações (no iPhone, o app precisa estar instalado na tela inicial).') : 'Desligados.'}${perm === 'granted' ? ' Notificações do celular permitidas.' : perm === 'denied' ? ' As notificações estão bloqueadas nas configurações do celular.' : ''}</p>
         <div class="mt-3 flex gap-2">
-          ${alertasLigados() || store.get('md_push_endpoint', '') ? `<button id="testarAlerta" class="min-h-[44px] rounded-xl bg-sky-100 px-4 text-sm font-semibold text-amber-600">Testar som</button><button id="desligarAlertas" class="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-500 ring-1 ring-slate-300">Desligar</button>`
+          ${alertasLigados() || store.get('md_push_endpoint', '') ? `${alertasLigados() && !store.get('md_push', false) && perm !== 'denied' ? '<button id="btnLigarAlertas" class="min-h-[44px] rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Receber com o app fechado</button>' : ''}<button id="testarAlerta" class="min-h-[44px] rounded-xl bg-sky-100 px-4 text-sm font-semibold text-amber-600">Testar som</button><button id="desligarAlertas" class="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-500 ring-1 ring-slate-300">Desligar</button>`
             : `<button id="btnLigarAlertas" class="min-h-[44px] rounded-xl bg-amber-500 px-4 text-sm font-bold text-white">Ativar alertas</button>`}
         </div>
       </div>
@@ -492,6 +534,7 @@ if (!firebaseConfigurado()) {
         <p><span class="text-slate-500">Conectado como</span> <b class="break-all">${esc(auth.currentUser?.email || '')}</b></p>
         <a href="admin.html" class="mt-3 flex min-h-[44px] items-center gap-2 font-semibold text-amber-600"><i data-lucide="monitor" class="h-4 w-4"></i>Abrir o painel no computador</a>
         <a href="app.html?cliente=1" class="flex min-h-[44px] items-center gap-2 font-semibold text-amber-600"><i data-lucide="smartphone" class="h-4 w-4"></i>Ver o app como o cliente vê</a>
+        <button id="bloqueioGestao" class="mt-2 flex min-h-[44px] w-full items-center gap-2 font-semibold text-amber-600">🔒 Bloqueio com Face ID / digital ${bloqueio.ativo() ? '(ativado)' : ''}</button>
         <button id="sair" class="mt-2 min-h-[44px] w-full rounded-xl font-semibold text-red-600 ring-1 ring-red-200">Sair</button>
       </div>
     </section>`;
@@ -508,15 +551,19 @@ if (!firebaseConfigurado()) {
 
   /* ---------------- navegação ---------------- */
   /* =================== EQUIPE: ponto, entregas e pessoas =================== */
-  const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? `${zz(d.getHours())}:${zz(d.getMinutes())}` : '—'; };
+  const hh = t => { const d = t?.toDate ? t.toDate() : null; return d ? d.toLocaleTimeString('pt-BR', { timeZone: fusoOperacional, hour: '2-digit', minute: '2-digit' }) : '—'; };
   const ms = t => t?.toMillis ? t.toMillis() : Date.now();
   const mapa = x => x.lat ? `<a href="/simular/mapa?q=${Number(x.lat)},${Number(x.lng)}" target="_blank" rel="noopener" class="font-semibold text-amber-600 underline">ver no mapa</a>` : '<span class="text-slate-400">sem localização</span>';
-  let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '';
+  const diaRelativo = n => { const d = new Date(diaHoje() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  let eqDia = diaHoje(), eqPontos = [], eqEntregas = [], eqPessoas = [], eqFiltro = 'rota', eqParadas = [], eqDiaOuvido = null, eqMsg = '', eqSenhaUid = null;
   function ouvirEquipe() {
     if (eqDiaOuvido === eqDia) return;
     eqDiaOuvido = eqDia; eqParadas.forEach(f => f()); eqParadas = [];
+    // Não redesenha enquanto o dono preenche cadastro ou senha (o ponto de alguém chegando apagaria os campos).
+    const digitando = () => !!document.activeElement?.closest?.('#formPessoa,#formSenha') ||
+      ['pNome', 'pUsuario', 'pSenha', 'pNovaSenha'].some(id => $(id)?.value);
     const re = () => {
-      if (location.hash.startsWith('#equipe') && !(cadastrando && location.hash === '#equipe-pessoas')) rota(true);
+      if (location.hash.startsWith('#equipe') && !(cadastrando && location.hash === '#equipe-pessoas') && !digitando()) rota(true);
     };
     eqParadas.push(onSnapshot(query(collection(db, 'ponto'), where('dia', '==', eqDia), limit(400)), s => { eqPontos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)); re(); }, e => console.warn(e)));
     eqParadas.push(onSnapshot(query(collection(db, 'entregas'), orderBy('coletadaEm', 'desc'), limit(80)), s => { eqEntregas = s.docs.map(d => ({ id: d.id, ...d.data() })); re(); }, e => console.warn(e)));
@@ -546,6 +593,7 @@ if (!firebaseConfigurado()) {
             <p class="mt-1 break-all font-mono text-[10px] text-slate-400">${esc(n.chave)}</p></div>
             <div class="flex shrink-0 flex-col gap-2">${n.foto ? `<button data-ver="${esc(n.id)}" data-col="e" aria-label="Ver canhoto"><img src="${esc(n.foto)}" alt="Canhoto" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></button>` : ''}${n.fotoNota ? `<button data-ver="${esc(n.id)}" data-col="e" data-campo="fotoNota" aria-label="Ver a nota conferida"><img src="${esc(n.fotoNota)}" alt="Nota conferida" class="h-16 w-16 rounded-lg object-cover ring-1 ring-emerald-300"></button>` : ''}</div>
           </div></li>`).join('')}</ul>` : `<p class="mt-4 text-sm text-slate-500">${eqFiltro === 'rota' ? 'Nenhuma nota em rota agora.' : 'Nenhuma entrega registrada ainda.'}</p>`}
+      <p class="mt-4 rounded-xl bg-sky-50 p-3 text-sm text-slate-600">Aqui aparecem só as <b>notas fiscais</b> bipadas pela equipe. Serviços sem nota (mão de obra, carga e descarga, viagens) ficam em <button type="button" data-lista-ordens class="font-bold text-amber-600 underline">Ordens de serviço</button>, com o status de cada um.</p>
       </section>`;
     }
     if (sub === 'equipe-pessoas') {
@@ -555,7 +603,7 @@ if (!firebaseConfigurado()) {
           <p class="mt-1 text-sm text-slate-600">Ele entra no app da MD em Contato → Área da equipe MD, com o usuário e a senha que você criar aqui.</p>
           <div class="mt-3 space-y-3">
             <div><label class="mb-1 block text-sm font-semibold" for="pNome">Nome</label><input id="pNome" class="field" maxlength="60" required></div>
-            <div><label class="mb-1 block text-sm font-semibold" for="pFuncao">Função</label><select id="pFuncao" class="field"><option>Motorista</option><option>Ajudante</option><option>Escritório</option><option>Outro</option></select></div>
+            <div><label class="mb-1 block text-sm font-semibold" for="pFuncao">Função</label><select id="pFuncao" class="field"><option>Motorista de carro leve</option><option>Motorista de caminhão truck</option><option>Ajudante</option><option>Auxiliar administrativo</option><option>Assistente administrativo</option><option>Outro</option></select></div>
             <div><label class="mb-1 block text-sm font-semibold" for="pUsuario">Usuário (sem espaço)</label><input id="pUsuario" class="field" maxlength="30" autocapitalize="none" spellcheck="false" placeholder="ex.: joao" required></div>
             <div><label class="mb-1 block text-sm font-semibold" for="pSenha">Senha (mínimo 6)</label><input id="pSenha" type="password" autocomplete="new-password" class="field" minlength="6" maxlength="40" required></div>
           </div>
@@ -563,10 +611,19 @@ if (!firebaseConfigurado()) {
           <p id="pMsg" class="mt-2 text-sm font-semibold" role="status">${esc(eqMsg)}</p>
         </form>
         <h2 class="mt-6 font-bold">Equipe (${eqPessoas.length})</h2>
+        <p class="mt-1 text-sm text-slate-600"><b>Conferência ligada</b>: a pessoa recebe as ordens novas para conferir (cliente, rota e notas) antes da sua aprovação. Por padrão vale para o escritório.</p>
         ${eqPessoas.length ? `<ul class="mt-2 space-y-2">${eqPessoas.map(p => `
-          <li class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+          <li class="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
             <div class="flex-1"><p class="font-bold ${p.ativo === false ? 'text-slate-400 line-through' : ''}">${esc(p.nome)}</p><p class="text-xs text-slate-500">${esc(p.funcao || '')} · usuário <b>${esc(p.usuario || '')}</b></p></div>
+            ${p.provisionando ? '' : `<button data-senha="${esc(p.uid)}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">Senha</button>`}
+            ${p.provisionando || p.ativo === false ? '' : `<button data-triagem="${esc(p.uid)}" data-v="${podeTriar(p) ? '0' : '1'}" aria-pressed="${podeTriar(p)}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${podeTriar(p) ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300' : 'text-slate-500 ring-1 ring-slate-200'}">Conferência: ${podeTriar(p) ? 'ligada' : 'desligada'}</button>`}
             ${p.provisionando ? '<span class="text-xs font-semibold text-slate-500">Cadastro pendente</span>' : `<button data-ativo="${esc(p.uid)}" data-v="${p.ativo === false ? '1' : '0'}" class="min-h-[40px] rounded-lg px-3 text-sm font-semibold ${p.ativo === false ? 'text-emerald-700 ring-1 ring-emerald-200' : 'text-red-600 ring-1 ring-red-200'}">${p.ativo === false ? 'Liberar' : 'Bloquear'}</button>`}
+            ${eqSenhaUid === p.uid ? `<form id="formSenha" data-uid="${esc(p.uid)}" class="flex w-full flex-wrap items-end gap-2">
+              <div class="min-w-[180px] flex-1"><label class="mb-1 block text-sm font-semibold" for="pNovaSenha">Nova senha de ${esc(p.nome)}</label><input id="pNovaSenha" type="password" autocomplete="new-password" class="field" minlength="6" maxlength="40" required></div>
+              <button class="press min-h-[48px] rounded-xl bg-amber-500 px-4 font-bold text-white">Salvar senha</button>
+              <button type="button" data-senha-cancelar class="min-h-[48px] rounded-xl px-3 font-semibold text-slate-600">Cancelar</button>
+              <p id="pSenhaMsg" class="w-full text-sm font-semibold" role="status"></p>
+            </form>` : ''}
           </li>`).join('')}</ul>` : '<p class="mt-2 text-sm text-slate-500">Ninguém cadastrado ainda.</p>'}
       </section>`;
     }
@@ -578,6 +635,10 @@ if (!firebaseConfigurado()) {
     return topo + `<section class="p-4">
       <div class="flex items-end gap-2">
         <div class="flex-1"><label for="eqDia" class="mb-1 block text-sm font-semibold">Dia</label><input id="eqDia" type="date" class="field" value="${esc(eqDia)}"></div>
+        <div class="flex shrink-0 gap-1">
+          <button type="button" data-eq-dia="0" class="min-h-[50px] rounded-xl px-3 text-sm font-bold ${eqDia === diaHoje() ? 'bg-amber-500 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}">Hoje</button>
+          <button type="button" data-eq-dia="-1" class="min-h-[50px] rounded-xl px-3 text-sm font-bold ${eqDia === diaRelativo(-1) ? 'bg-amber-500 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}">Ontem</button>
+        </div>
         <button id="eqCsv" class="min-h-[50px] shrink-0 rounded-xl bg-white px-3 text-sm font-bold text-amber-600 ring-1 ring-slate-200"><i data-lucide="download" class="mr-1 inline h-4 w-4"></i>Mês (planilha)</button>
       </div>
       ${grupos.length ? grupos.map(g => { const h = horasDe(g.lista); return `
@@ -589,7 +650,7 @@ if (!firebaseConfigurado()) {
               <div class="flex-1 text-sm"><p class="font-bold ${p.tipo === 'entrada' ? 'text-emerald-700' : 'text-md-red'}">${p.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${hh(p.createdAt)}</p>
               <p class="text-xs text-slate-500">${p.endereco ? esc(p.endereco) + ' · ' : ''}${p.obs ? esc(p.obs) + ' · ' : ''}${mapa(p)}${p.precisao ? ' · ±' + Number(p.precisao) + ' m' : ''}</p></div>
             </li>`).join('')}</ul>
-        </div>`; }).join('') : '<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado neste dia.</p>'}
+        </div>`; }).join('') : `<p class="mt-4 text-sm text-slate-500">Nenhum ponto registrado ${eqDia === diaHoje() ? 'hoje ainda' : 'neste dia'}.${eqDia === diaHoje() ? ' <button type="button" data-eq-dia="-1" class="font-bold text-amber-600 underline">Ver ontem</button>' : ''}</p>`}
       ${faltam.length && eqDia === diaHoje() ? `<p class="mt-4 text-sm text-slate-500">Sem registro hoje: ${faltam.map(p => esc(p.nome)).join(', ')}</p>` : ''}
     </section>`;
   }
@@ -655,11 +716,51 @@ if (!firebaseConfigurado()) {
     const v = t.closest('[data-ver]');
     if (v) { const x = (v.dataset.col === 'p' ? eqPontos : eqEntregas).find(y => y.id === v.dataset.ver); const src = x?.[v.dataset.campo || 'foto']; if (src) verFoto(src); return; }
     if (t.closest('#eqCsv')) { try { await baixarMes(); } catch (e) { alert('Não foi possível gerar a planilha: ' + (e.code || e.message)); } return; }
+    const sn = t.closest('[data-senha]');
+    if (sn) { eqSenhaUid = eqSenhaUid === sn.dataset.senha ? null : sn.dataset.senha; rota(true); setTimeout(() => $('pNovaSenha')?.focus(), 0); return; }
+    if (t.closest('[data-senha-cancelar]')) { eqSenhaUid = null; rota(true); return; }
+    const tg = t.closest('[data-triagem]');
+    if (tg) {
+      tg.disabled = true;
+      try {
+        const r = await apiAdministrativa(auth.currentUser, '/api/equipe-triagem', 'POST', { uid: tg.dataset.triagem, podeTriar: tg.dataset.v === '1' });
+        if (!r.ok) throw new Error('triagem');
+      } catch (e) { alert('Não foi possível salvar a conferência.'); tg.disabled = false; }
+      return;
+    }
     const at = t.closest('[data-ativo]');
     if (at) { try { await equipe.alterarAcesso(at.dataset.ativo, at.dataset.v === '1'); } catch (e) { alert('Não foi possível salvar.'); } }
   });
   document.addEventListener('change', ev => { if (ev.target.id === 'eqDia' && ev.target.value) { eqDia = ev.target.value; ouvirEquipe(); rota(true); } });
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest?.('[data-eq-dia]');
+    if (!b) return;
+    eqDia = diaRelativo(Number(b.dataset.eqDia)); ouvirEquipe(); rota(true);
+  });
   document.addEventListener('submit', ev => { if (ev.target.id === 'formPessoa') { ev.preventDefault(); cadastrarPessoa(); } });
+  let trocandoSenha = false;
+  async function salvarSenha(form) {
+    if (trocandoSenha) return;
+    const uid = form.dataset.uid, senha = $('pNovaSenha').value, mensagem = $('pSenhaMsg');
+    const pessoa = eqPessoas.find(p => p.uid === uid);
+    trocandoSenha = true;
+    mensagem.textContent = 'Salvando…';
+    try {
+      const r = await apiAdministrativa(auth.currentUser, '/api/equipe-senha', 'POST', { uid, senha });
+      if (!r.ok) throw new Error(r.status === 400 ? 'A senha precisa ter de 6 a 40 caracteres.'
+        : r.status === 404 ? 'Cadastro não encontrado ou ainda sendo criado. Atualize a página.'
+          : r.status === 409 ? 'Esta conta não é de funcionário (ex.: administrador). Troque a senha pelo "Esqueci minha senha".'
+            : 'Não foi possível salvar agora. Tente novamente.');
+      eqSenhaUid = null;
+      eqMsg = `✓ Senha de ${pessoa?.nome || 'funcionário'} trocada. Usuário: ${pessoa?.usuario || ''}`;
+      rota(true);
+    } catch (e) {
+      mensagem.textContent = 'Não foi possível trocar a senha. ' + e.message;
+    } finally {
+      trocandoSenha = false;
+    }
+  }
+  document.addEventListener('submit', ev => { if (ev.target.id === 'formSenha') { ev.preventDefault(); salvarSenha(ev.target); } });
 
   function rota(silencioso) {
     if (!uidGestao) return;
@@ -694,6 +795,7 @@ if (!firebaseConfigurado()) {
       catch { alert('Não foi possível confirmar a remoção no servidor. Tente desligar novamente.'); }
       return rota(true);
     }
+    if (t.closest('#bloqueioGestao')) { await bloqueio.configurar(); return; }
     if (t.closest('#sair')) {
       try { await desligarAlertas(); }
       catch { alert('A remoção da inscrição neste aparelho ficou pendente.'); }
@@ -720,6 +822,7 @@ if (!firebaseConfigurado()) {
       try { await cotacao.excluir(id); confirmar = null; location.hash = 'pedidos'; } catch (e) { erro(e); }
     }
   });
+  document.addEventListener('md:preco-confirmado', ev => { if (pf[ev.detail?.cotacao]) delete pf[ev.detail.cotacao].valor; });
   document.addEventListener('input', ev => {
     if (ev.target.id === 'busca') { busca = ev.target.value; rota(true); }
     if (ev.target.id === 'notas' && location.hash.startsWith('#p-')) rascunho[location.hash.slice(3)] = ev.target.value;

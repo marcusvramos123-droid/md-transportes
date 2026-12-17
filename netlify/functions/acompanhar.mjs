@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { corpoJson, handler, HttpError, metodo, resposta, servicos, validarOrigem } from './_comum.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
-const estadosOrdem = ['pendente', 'atribuida', 'em_execucao', 'concluida', 'cancelada'];
+// Triagem e aprovação são internas: o cliente vê "Ordem programada" (triagem) e depois o serviço atribuído.
+const estadosOrdem = ['triagem', 'liberada', 'em_execucao', 'concluida', 'cancelada'];
 const servicosPublicos = ['Coleta e Entrega', 'Armazenamento', 'Carga e Descarga', 'Mão de Obra', 'Viagem/Frete'];
 const estadosCotacao = ['nova', 'orcamento', 'agendado', 'andamento', 'concluida', 'cancelada'];
 
@@ -53,7 +54,8 @@ export function acompanhar(getServices = servicos, clock = Date.now) {
         return { atual: documento.data(), marcos: eventos.docs.map(evento => evento.data()).sort((a, b) => a.rev - b.rev) };
       }, { readOnly: true });
       if (!operacao) throw new HttpError(503, 'acompanhamento-indisponivel');
-      if (estadosOrdem.includes(operacao.atual.status)) status = operacao.atual.status;
+      const atual = operacao.atual.status === 'aprovacao' ? 'triagem' : operacao.atual.status;
+      if (estadosOrdem.includes(atual)) status = atual;
       const { entregues, meta } = operacao.atual;
       if (operacao.atual.modo === 'entregas' && Number.isInteger(entregues) && Number.isInteger(meta) &&
           entregues >= 0 && entregues <= meta && meta >= 1 && meta <= 20) progresso = { entregues, total: meta };

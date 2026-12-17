@@ -1,8 +1,9 @@
 import { apiAdministrativa } from '../operacao.js';
+import { ORDENS_ABERTAS } from '../utils/papeis.js';
 
 export const SITUACOES_ORDEM = {
-  pendente: 'Pendente', atribuida: 'Atribuída', em_execucao: 'Em execução',
-  concluida: 'Concluída', cancelada: 'Cancelada'
+  triagem: 'Em conferência', aprovacao: 'Aguardando aprovação', liberada: 'Liberada para execução',
+  em_execucao: 'Em execução', concluida: 'Concluída', cancelada: 'Cancelada'
 };
 
 export function repositorioOrdens({ db, firestore, auth }) {
@@ -15,8 +16,11 @@ export function repositorioOrdens({ db, firestore, auth }) {
     },
     observar(uid, estado, maximo, receber, falhar) {
       const ordens = collection(db, 'ordens');
+      // Gestão: todas as abertas numa escuta só (filtros por fase e pessoa são feitos na tela, sem nova leitura);
+      // encerradas só quando pedidas, de 50 em 50.
       const filtros = uid ? [where('responsavelUid', '==', uid)] : [
-        ...(estado ? [where('status', '==', estado)] : []), orderBy('atualizadaEm', 'desc'), limit(maximo)
+        estado ? where('status', '==', estado) : where('status', 'in', ORDENS_ABERTAS),
+        orderBy('atualizadaEm', 'desc'), limit(estado ? maximo : 300)
       ];
       const filtro = query(ordens, ...filtros);
       return onSnapshot(filtro, snap => receber(mapear(snap)), falhar);
@@ -31,6 +35,17 @@ export function repositorioOrdens({ db, firestore, auth }) {
     async cotacao(id) {
       const cotacao = await getDoc(doc(db, 'cotacoes', id));
       return cotacao.exists() ? cotacao.data() : null;
+    },
+    // Ordens em execução de um funcionário (para sugerir quem executa).
+    async abertasDe(uid) {
+      const snap = await getDocs(query(collection(db, 'ordens'), where('responsavelUid', '==', uid),
+        where('status', 'in', ['liberada', 'em_execucao'])));
+      return snap.size;
+    },
+    async definirTriagem(uid, podeTriar) {
+      const resposta = await apiAdministrativa(auth.currentUser, '/api/equipe-triagem', 'POST', { uid, podeTriar });
+      if (!resposta.ok) throw new Error('triagem');
+      return resposta.json();
     },
     async equipe() {
       return mapear(await getDocs(query(collection(db, 'equipe'), where('ativo', '==', true))));

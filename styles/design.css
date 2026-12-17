@@ -164,3 +164,20 @@ body { color: var(--md-ink); font-family: var(--md-body); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Rolagem interativa (components/rolagem.js) ---------- */
+.md-progresso { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; pointer-events: none;
+  transform-origin: 0 50%; transform: scaleX(0); opacity: 0; transition: opacity .25s ease;
+  background: linear-gradient(90deg, #1f74c0, #55b0e3 70%, #e41e2c); }
+.md-progresso.ativa { opacity: 1; }
+.rolagem .rolagem-alvo { opacity: 0; translate: 0 22px;
+  transition: opacity .55s cubic-bezier(.2,.7,.2,1) var(--atraso, 0ms), translate .65s cubic-bezier(.2,.7,.2,1) var(--atraso, 0ms); }
+.rolagem .rolagem-alvo.rolagem-in { opacity: 1; translate: none; }
+[data-rolagem-caminhao] { will-change: transform; transition: transform .12s linear; }
+[data-rolagem-bussola] { transition: transform .25s ease-out; }
+[data-rolagem-caminhao] .roda { transform-box: fill-box; transform-origin: center; transform: rotate(var(--giro, 0deg)); }
+[data-parallax], [data-parallax-some] { will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) {
+  .rolagem .rolagem-alvo { opacity: 1; translate: none; transition: none; }
+  .md-progresso { transition: none; }
+}

@@ -11,6 +11,9 @@ import { alertaChave } from '../netlify/functions/alerta-chave.mjs';
 import { alertaInscrever } from '../netlify/functions/alerta-inscrever.mjs';
 import { alertaNovoPedido } from '../netlify/functions/alerta-novo-pedido.mjs';
 import { equipeCadastrar } from '../netlify/functions/equipe-cadastrar.mjs';
+import { equipeSenha } from '../netlify/functions/equipe-senha.mjs';
+import { equipePush } from '../netlify/functions/equipe-push.mjs';
+import { enviarParaEquipe } from '../netlify/functions/_push.mjs';
 import { servicos } from '../netlify/functions/_comum.mjs';
 import { dadosExportados } from '../operacao.js';
 import { persistirCotacao } from '../firebase-config.js';
@@ -154,6 +157,25 @@ test('Cadastro concorrente preserva um único UID e rejeita operação diferente
   assert.equal((await services.db.doc('equipe/fixture-legado-externo').get()).exists, false);
 });
 
+test('Troca de senha da equipe exige dono, corrige o domínio do login e não toca em administradores', async () => {
+  const r = await equipeCadastrar(() => services)(cadastro(registro('motorista-senha')));
+  assert.equal(r.status, 200);
+  const { uid } = await r.json();
+  const trocar = (body, token = admin, extra = {}) => equipeSenha(() => ({ ...services, ...extra }))(req('/api/equipe-senha', { body, token }));
+  assert.equal((await trocar({ uid, senha: 'nova-senha-1' }, nonAdmin)).status, 403);
+  assert.equal((await trocar({ uid, senha: '123' })).status, 400);
+  assert.equal((await trocar({ uid, senha: 'nova-senha-1', mdAdmin: true })).status, 400);
+  assert.equal((await trocar({ uid: adminUid, senha: 'nova-senha-1' })).status, 404);
+  const ok = await trocar({ uid, senha: 'nova-senha-1' }, admin, { equipeDominio: '@equipe.mdtransportes.com.br' });
+  assert.equal(ok.status, 200);
+  const user = await services.auth.getUser(uid);
+  assert.equal(user.email, 'motorista-senha@equipe.mdtransportes.com.br');
+  assert.equal(user.customClaims?.mdAdmin, undefined);
+  await services.db.doc('equipe/' + adminUid).set({ nome: 'Fixture', usuario: 'dono', ativo: true });
+  try { assert.equal((await trocar({ uid: adminUid, senha: 'nova-senha-1' })).status, 409); }
+  finally { await services.db.doc('equipe/' + adminUid).delete(); }
+});
+
 test('Falha de perfil mantém conta desativada, e a mesma operação retoma sem duplicar', async () => {
   const data = registro('perfil-falhou');
   let chamadas = 0;
@@ -242,17 +264,32 @@ test('Push concorrente reserva um envio, usa somente dados canônicos e remove i
   const sub = inscricao();
   assert.equal((await subscriptionEndpoint(inscrever({ inscricao: { ...sub, endpoint: 'https://outro.example.test/fixture' } }))).status, 400);
   assert.equal((await subscriptionEndpoint(inscrever({ inscricao: sub }))).status, 200);
-  const id = await cotacao(4);
+  const id = await cotacao(4, { servico: 'Coleta e Entrega', detalhes: {
+    'Tipo de transporte': 'Carro dedicado (exclusivo)', 'Veículo': 'Fiorino (até ~650 kg)', 'Peso total (kg)': '300', 'Data desejada': '17/12/2026'
+  } });
   const respostas = await Promise.all(Array.from({ length: 6 }, () => endpoint(notify(id, { fields: { servico: 'IGNORAR' } }))));
   assert.ok(respostas.every(r => r.status === 200));
   const json = await Promise.all(respostas.map(r => r.json()));
   assert.equal(json.filter(r => r.duplicado).length, 5);
   assert.equal(saidas.length, 1);
-  assert.equal(saidas[0].titulo, 'Novo pedido · Viagem/Frete');
+  assert.equal(saidas[0].titulo, 'Novo pedido · confirme o preço');
+  assert.match(saidas[0].corpo, /Coleta e Entrega · Sugestão R\$\s?361,00/);
+  // O pedido já chega com a estimativa automática pela tabela da MD, aguardando aprovação do dono.
+  const pedido = (await services.db.doc(`cotacoes/${id}`).get()).data();
+  assert.equal(pedido.sugestao.total, 36100);
+  assert.equal(pedido.status, 'nova');
+  assert.equal(pedido.estimativaAprovada, undefined);
+  const est = (await services.db.doc(`cotacoes/${id}/estimativas/${pedido.sugestao.estimativa}`).get()).data();
+  assert.equal(est.estado, 'estimada');
+  assert.equal(est.automatica, true);
+  assert.equal(est.composicao.total, 36100);
   assert.equal(saidas[0].tag, id);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, outroAdmin, 'DELETE'))).status, 403);
   assert.equal((await subscriptionEndpoint(inscrever({ endpoint: sub.endpoint }, admin, 'DELETE'))).status, 200);
-  assert.equal((await endpoint(notify(await cotacao(5)))).status, 200);
+  const semTabela = await cotacao(5);
+  assert.equal((await endpoint(notify(semTabela))).status, 200);
+  // Viagem/Frete sem detalhes: a tabela não cobre, então não há preço sugerido (o dono calcula na Gestão).
+  assert.equal((await services.db.doc(`cotacoes/${semTabela}`).get()).data().sugestao, undefined);
   assert.equal(saidas.length, 1);
 });
 
@@ -331,4 +368,50 @@ test('Service worker ignora payload inválido e limita abertura à Gestão local
   click({ notification: { close() {}, data: { url: 'https://outro.example.test/' } }, waitUntil });
   await tarefa;
   assert.deepEqual(rotas, [origin + '/gestao.html']);
+  // Aviso do MD Equipe: ícone da equipe e abre as tarefas.
+  push({ data: { json: () => ({ app: 'equipe', tag: id, titulo: 'Nova tarefa para você', corpo: 'MD-000009 · Coleta' }) }, waitUntil });
+  await tarefa;
+  assert.equal(notificacoes[1].opcoes.data.url, 'equipe.html#tarefas');
+  assert.equal(notificacoes[1].opcoes.icon, 'icons/equipe-192.png');
+  click({ notification: { close() {}, data: notificacoes[1].opcoes.data }, waitUntil });
+  await tarefa;
+  assert.deepEqual(rotas, [origin + '/gestao.html', origin + '/equipe.html#tarefas']);
+});
+
+test('MD Equipe inscreve o próprio celular e recebe aviso de tarefa; quem sai ou é bloqueado deixa de receber', async () => {
+  const r = await equipeCadastrar(() => services)(cadastro(registro('motorista-push')));
+  assert.equal(r.status, 200);
+  const { uid } = await r.json();
+  await services.auth.updateUser(uid, { password: senha });
+  const { email } = await services.auth.getUser(uid);
+  const app = initializeApp({ apiKey: 'demo-api-key', projectId }, 'push-equipe');
+  let token;
+  try {
+    const auth = getAuth(app);
+    connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
+    token = await (await signInWithEmailAndPassword(auth, email, senha)).user.getIdToken();
+  } finally { await deleteApp(app); }
+  const endpoint = equipePush(() => services, async () => ({ publicKey: 'chave-publica-fixture' }));
+  const chamar = (method, body, t = token) => endpoint(req('/api/equipe-push', { method, body, token: t }));
+  assert.equal((await chamar('GET', undefined, null)).status, 401);
+  assert.equal((await chamar('GET', undefined, admin)).status, 403, 'quem não é da equipe não inscreve');
+  assert.deepEqual(await (await chamar('GET')).json(), { chave: 'chave-publica-fixture' });
+  assert.equal((await chamar('POST', { inscricao: { ...inscricao('eq-1'), endpoint: 'https://outro.example.test/x' } })).status, 400);
+  for (const n of [1, 2, 3]) assert.equal((await chamar('POST', { inscricao: inscricao('eq-' + n) })).status, 200);
+  assert.equal((await chamar('POST', { inscricao: inscricao('eq-4') })).status, 409, 'até 3 aparelhos por pessoa');
+  assert.equal((await chamar('DELETE', { endpoint: inscricao('eq-3').endpoint })).status, 200);
+
+  const enviados = [];
+  const send = async (sub, payload) => {
+    if (sub.endpoint.endsWith('eq-2')) throw Object.assign(new Error('expirada'), { statusCode: 410 });
+    enviados.push([sub.endpoint, JSON.parse(payload)]);
+  };
+  const payload = JSON.stringify({ app: 'equipe', titulo: 'Nova tarefa para você', corpo: 'MD-X · Coleta', tag: '00000000000000000001' });
+  assert.deepEqual(await enviarParaEquipe({ db: services.db, send }, uid, payload), { enviados: 1, falhas: 0 });
+  assert.deepEqual(enviados.map(([e]) => e), [inscricao('eq-1').endpoint]);
+  assert.deepEqual(Object.keys((await services.db.doc(`_pushEquipe/${uid}`).get()).data().itens).length, 1, 'aparelho expirado sai da lista');
+  await services.db.doc(`equipe/${uid}`).update({ ativo: false });
+  assert.deepEqual(await enviarParaEquipe({ db: services.db, send }, uid, payload), { enviados: 0, falhas: 0 });
+  assert.equal(Object.keys((await services.db.doc(`_pushEquipe/${uid}`).get()).data().itens).length, 0, 'bloqueado deixa de receber');
+  assert.equal((await chamar('POST', { inscricao: inscricao('eq-5') })).status, 403);
 });

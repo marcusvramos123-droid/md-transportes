@@ -4,6 +4,7 @@ import { iniciarPaginaPublica } from '../services/publico.js';
 import { SERVICOS_APP as SERVICOS } from '../services/catalogo-app.js';
 import { porId as $, escaparHTML as esc, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
+import { instalarRolagem } from '../components/rolagem.js';
 import { armazenamento as store } from '../utils/storage.js';
 
 ativarAtalhoConteudo();
@@ -42,25 +43,42 @@ const TELAS = {
   inicio() {
     const ultima = store.get('md_historico', [])[0];
     return `
-    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-24 text-navy-900">
-      <div class="flex items-center justify-between pt-1">
+    <section class="safe-top relative overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-mist px-5 pb-40 text-navy-900">
+      <div class="relative z-10 flex items-center justify-between pt-1">
         <div class="flex items-center gap-3"><img src="icons/logo-md.png" alt="MD Transportes — Conectando destinos" height="48" style="height:48px;width:auto" class="h-12 w-auto"></div>
         <button id="btnInstalar" class="hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-amber-600 shadow-sm"><i data-lucide="download" class="h-4 w-4"></i>Instalar</button>
       </div>
-      <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
-      <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
-      <svg viewBox="0 0 320 120" class="pointer-events-none absolute -bottom-1 right-0 w-[78%] opacity-95" aria-hidden="true">
-        <rect x="0" y="96" width="320" height="24" fill="#c3cfdb"/>
-        <g fill="#1f74c0" opacity=".7"><rect x="10" y="108" width="34" height="4" rx="2"/><rect x="80" y="108" width="34" height="4" rx="2"/><rect x="150" y="108" width="34" height="4" rx="2"/><rect x="220" y="108" width="34" height="4" rx="2"/></g>
-        <rect x="70" y="30" width="160" height="66" rx="6" fill="#fff" stroke="#d3dbe5" stroke-width="1.5"/>
-        <image href="icons/logo-md.png" x="76" y="44" width="148" height="46"/>
-        <path d="M230 46 H266 L292 76 V96 H230Z" fill="#1f74c0"/><path d="M238 54 H262 L280 76 H238Z" fill="#0c1016" opacity=".85"/>
-        <circle cx="105" cy="98" r="14" fill="#05070a"/><circle cx="105" cy="98" r="6" fill="#c7cfdd"/>
-        <circle cx="265" cy="98" r="14" fill="#05070a"/><circle cx="265" cy="98" r="6" fill="#c7cfdd"/>
+      <svg viewBox="-50 -50 100 100" class="pointer-events-none absolute right-4 top-[4.75rem] h-16 w-16" aria-hidden="true" data-rolagem-bussola>
+        <circle r="46" fill="#fff" fill-opacity=".55" stroke="#1f74c0" stroke-opacity=".25" stroke-width="1.5"/>
+        <circle r="38" fill="none" stroke="#1f74c0" stroke-opacity=".18" stroke-dasharray="2 4"/>
+        <g fill="#55b0e3" opacity=".55"><path d="M0-26 5-5 26 0 5 5 0 26-5 5-26 0-5-5Z" transform="rotate(45)"/></g>
+        <path d="M0-40 7-7 40 0 7 7 0 40-7 7-40 0-7-7Z" fill="#1f74c0"/>
+        <path d="M0-40 7-7 0 0-7-7Z" fill="#e41e2c"/>
+        <circle r="3.5" fill="#fff"/>
+      </svg>
+      <div class="relative pr-20" data-parallax-some="240">
+        <h1 class="mt-7 font-display text-[1.7rem] font-bold leading-[1.18]" style="text-wrap:balance">O que você precisa transportar hoje?</h1>
+        <p class="mt-2 text-slate-600">Escolha o serviço e receba sua cotação pelo WhatsApp.</p>
+      </div>
+      <svg viewBox="0 0 360 132" preserveAspectRatio="xMidYMax slice" class="pointer-events-none absolute inset-x-0 bottom-6 h-[8.5rem] w-full" aria-hidden="true">
+        <path d="M0 80 q14-12 28-2 q10-14 26-4 q12-10 24 0 q16-15 32-3 q10-9 22 1 q14-13 30-2 q12-11 26 0 q10-10 24 1 q14-12 30-3 q12-9 24 1 q14-12 30-1 q10-8 22 2 q12-9 22-1 V92 H0Z" fill="#b9d6ec"/>
+        <path d="M0 90 H180 Q196 88 206 92 T240 94 H360 V100 H0Z" fill="#d8c39b" opacity=".75"/>
+        <path d="M0 90 H170 Q188 92 200 95 T236 98 L0 98Z" fill="#4a4740" opacity=".45"/>
+        <rect x="0" y="100" width="360" height="32" fill="#c3cfdb"/>
+        <rect x="0" y="100" width="360" height="2" fill="#aebccb"/>
+        <line x1="-40" y1="118" x2="400" y2="118" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="20 16" opacity=".9" data-rolagem-faixa/>
+        <g data-rolagem-caminhao="56">
+          <rect x="70" y="40" width="160" height="66" rx="6" fill="#fff" stroke="#d3dbe5" stroke-width="1.5"/>
+          <image href="icons/logo-md.png" x="76" y="54" width="148" height="46"/>
+          <path d="M230 56 H266 L292 86 V106 H230Z" fill="#1f74c0"/><path d="M238 64 H262 L280 86 H238Z" fill="#0c1016" opacity=".85"/>
+          <rect x="286" y="96" width="8" height="4" rx="1" fill="#ffd25a"/>
+          <g class="roda"><circle cx="105" cy="108" r="14" fill="#05070a"/><circle cx="105" cy="108" r="6" fill="#c7cfdd"/><path d="M105 96v24M93 108h24" stroke="#c7cfdd" stroke-width="2"/></g>
+          <g class="roda"><circle cx="265" cy="108" r="14" fill="#05070a"/><circle cx="265" cy="108" r="6" fill="#c7cfdd"/><path d="M265 96v24M253 108h24" stroke="#c7cfdd" stroke-width="2"/></g>
+        </g>
       </svg>
     </section>
 
-    <section class="relative -mt-14 px-4">
+    <section class="relative -mt-6 px-4">
       <div class="grid grid-cols-2 gap-3">
         ${SERVICOS.map(tileServico).join('')}
         <a href="#contato" class="press flex flex-col items-center justify-center gap-2 rounded-2xl bg-amber-500 p-4 text-center text-white">
@@ -82,7 +100,7 @@ const TELAS = {
 
     <section class="mt-6 px-4">
       <div class="grid grid-cols-3 gap-2 rounded-2xl bg-white p-4 text-center text-navy-900 ring-1 ring-slate-200">
-        <div><p class="text-xl font-extrabold text-amber-500">+4 anos</p><p class="text-[11px] text-slate-500">de mercado</p></div>
+        <div><p class="text-xl font-extrabold text-amber-500" data-contar="4" data-prefixo="+" data-sufixo=" anos">+4 anos</p><p class="text-[11px] text-slate-500">de mercado</p></div>
         <div><p class="text-xl font-extrabold text-amber-500">R$ 1 mi</p><p class="text-[11px] text-slate-500">capital social</p></div>
         <div><p class="text-xl font-extrabold text-amber-500">Sob medida</p><p class="text-[11px] text-slate-500">hora marcada</p></div>
       </div>
@@ -242,25 +260,30 @@ const TELAS = {
    ===================================================================== */
 let wiz = null;   // { s, passo, dados, contato }
 
+// Campo condicional: se: [chave, começo do valor] mostra o campo só quando a outra escolha combina.
+const visivel = (c, dados) => !c.se || String(dados?.[c.se[0]] || '').startsWith(c.se[1]);
+const camposVisiveis = (s, dados) => s.campos.filter(c => visivel(c, dados));
+
 function campoHTML(c, val) {
   const id = 'f_' + c.k, req = c.req ? ' <span class="text-md-red" aria-hidden="true">*</span>' : '';
   const label = `<label for="${id}" class="mb-1.5 block text-sm font-semibold">${esc(c.l)}${req}</label>`;
   const v = esc(val || '');
   const obrigatorio = c.req ? 'required' : '';
-  if (c.type === 'select') return `<div>${label}<select id="${id}" data-k="${c.k}" ${obrigatorio} class="field"><option value="">Selecione…</option>${c.opts.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
-  if (c.type === 'chips') return `<div><p class="mb-1.5 text-sm font-semibold" id="${id}_rotulo">${esc(c.l)}${req}${c.req ? '<span class="sr-only"> (obrigatório)</span>' : ''}</p><div class="flex flex-wrap gap-2" id="${id}" role="group" aria-labelledby="${id}_rotulo">${c.opts.map(o => `<button type="button" class="chip min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-chip="${c.k}" data-v="${esc(o)}" aria-pressed="${o === val}">${esc(o)}</button>`).join('')}</div></div>`;
+  if (c.type === 'select') return `<div>${label}<select id="${id}" data-k="${c.k}" ${obrigatorio} class="field"><option value="">Selecione…</option>${c.opts.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : ''}</div>`;
+  const ajuda = c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : '';
+  if (c.type === 'chips') return `<div><p class="mb-1.5 text-sm font-semibold" id="${id}_rotulo">${esc(c.l)}${req}${c.req ? '<span class="sr-only"> (obrigatório)</span>' : ''}</p><div class="flex flex-wrap gap-2" id="${id}" role="group" aria-labelledby="${id}_rotulo">${c.opts.map(o => `<button type="button" class="chip min-h-[44px] rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold" data-chip="${c.k}" data-v="${esc(o)}" aria-pressed="${o === val}">${esc(o)}</button>`).join('')}</div>${ajuda}</div>`;
   if (c.type === 'textarea') return `<div>${label}<textarea id="${id}" data-k="${c.k}" ${obrigatorio} rows="3" maxlength="1000" class="field resize-y" placeholder="${esc(c.ph || '')}">${v}</textarea></div>`;
   const extra = c.type === 'number' ? 'inputmode="numeric" min="0"' : '';
-  return `<div>${label}<input id="${id}" data-k="${c.k}" ${obrigatorio} type="${c.type}" ${extra} maxlength="120" class="field" value="${v}" placeholder="${esc(c.ph || '')}"></div>`;
+  return `<div>${label}<input id="${id}" data-k="${c.k}" ${obrigatorio} type="${c.type}" ${extra} maxlength="120" class="field" value="${v}" placeholder="${esc(c.ph || '')}">${c.ajuda ? `<p class="mt-1.5 text-xs leading-relaxed text-slate-500">${esc(c.ajuda)}</p>` : ''}</div>`;
 }
 
-function desenharPasso(focarEtapa = false) {
+function desenharPasso(focarEtapa = false, rolar = true) {
   const { s, passo } = wiz;
   const titulos = ['Detalhes do serviço', 'Seus dados', 'Revise e envie'];
   $('passoTxt').textContent = `Etapa ${passo + 1} de 3 · ${titulos[passo]}`;
   $('barra').style.width = ((passo + 1) / 3 * 100) + '%';
   let corpo = '';
-  if (passo === 0) corpo = s.campos.map(c => campoHTML(c, wiz.dados[c.k])).join('');
+  if (passo === 0) corpo = camposVisiveis(s, wiz.dados).map(c => campoHTML(c, wiz.dados[c.k])).join('');
   if (passo === 1) {
     const ct = wiz.contato;
     corpo = [
@@ -291,7 +314,7 @@ function desenharPasso(focarEtapa = false) {
       </button>
     </div>`;
   icons();
-  window.scrollTo(0, 0);
+  if (rolar) window.scrollTo(0, 0);
   if (focarEtapa) $('passoTxt').focus({ preventScroll: true });
 }
 
@@ -316,7 +339,7 @@ function validar() {
     campo.setAttribute('aria-describedby', aviso.id);
   };
   if (wiz.passo === 0) {
-    wiz.s.campos.filter(c => c.req && !wiz.dados[c.k]).forEach(c => marcar(c.k, c.l));
+    camposVisiveis(wiz.s, wiz.dados).filter(c => c.req && !wiz.dados[c.k]).forEach(c => marcar(c.k, c.l));
   }
   if (wiz.passo === 1) {
     if (!wiz.contato.nome) marcar('nome', 'Nome / Empresa');
@@ -334,7 +357,7 @@ function validar() {
 
 function linhasResumo() {
   const r = [['Serviço', wiz.s.t]];
-  wiz.s.campos.forEach(c => {
+  camposVisiveis(wiz.s, wiz.dados).forEach(c => {
     let v = wiz.dados[c.k];
     if (!v) return;
     if (c.type === 'date') v = dataBR(v);
@@ -351,7 +374,7 @@ function enviar() {
   btn.disabled = true; btn.textContent = 'Enviando…';
   const s = wiz.s, d = wiz.dados, ct = wiz.contato;
   const detalhes = {};
-  s.campos.forEach(c => { if (d[c.k] && c.k !== 'obs') detalhes[c.l] = c.type === 'date' ? dataBR(d[c.k]) : d[c.k]; });
+  camposVisiveis(s, d).forEach(c => { if (d[c.k] && c.k !== 'obs') detalhes[c.l] = c.type === 'date' ? dataBR(d[c.k]) : d[c.k]; });
   detalhes['Retorno por'] = ct.pref || 'WhatsApp';
   const resumo = Object.entries(detalhes).filter(([k]) => k !== 'Retorno por').map(([k, v]) => `${k}: ${v}`).join('\n');
 
@@ -400,6 +423,7 @@ let ultimoEnvio = null;
 /* =====================================================================
    NAVEGAÇÃO (rotas por # — o botão voltar do Android funciona)
    ===================================================================== */
+const rolagem = instalarRolagem({ tela: $('tela') });
 function rota() {
   const r = location.hash.slice(1) || 'inicio';
   let html = '', aba = 'inicio';
@@ -421,6 +445,7 @@ function rota() {
   if (r === 'inicio' || !r) prepararInstalacao();
   icons();
   window.scrollTo(0, 0);
+  rolagem.atualizar();
 }
 
 /* ---------- eventos (delegação) ---------- */
@@ -430,6 +455,13 @@ document.addEventListener('click', ev => {
     const k = chip.dataset.chip;
     chip.parentElement.querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', b === chip));
     if (wiz) (wiz.passo === 0 ? wiz.dados : wiz.contato)[k] = chip.dataset.v;
+    // Uma escolha que mostra ou esconde outros campos redesenha a etapa, sem perder o que já foi digitado.
+    if (wiz?.passo === 0 && wiz.s.campos.some(c => c.se?.[0] === k)) {
+      lerPasso();
+      wiz.dados[k] = chip.dataset.v;
+      desenharPasso(false, false);
+      $('f_' + k)?.querySelector(`[data-v="${CSS.escape(chip.dataset.v)}"]`)?.focus();
+    }
     return;
   }
   const ir = ev.target.closest('[data-ir]');

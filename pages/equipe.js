@@ -10,6 +10,9 @@ import { lerChave } from '../utils/nota.js';
 import { porId as $, escaparHTML as esc, alternarTelas, ativarAtalhoConteudo } from '../utils/dom.js';
 import { renderizarIcones as icons } from '../components/icons.js';
 import { administrador } from '../operacao.js';
+import { criarBloqueio } from '../components/bloqueio.js';
+import { escritorio, podeTriar } from '../utils/papeis.js';
+import { notificacoesDaEquipe } from '../services/notificacoes.js';
 
 ativarAtalhoConteudo();
 
@@ -120,19 +123,33 @@ let pararTarefas, pararAvisos;
 let leituraOrdem;
 let versaoLeitor = 0;
 
-let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false;
+// Quem trabalha no escritório só bate ponto: sem bipagem de notas nem tarefas de rota.
+// Escritório com conferência ligada vê Ponto + Tarefas (triagem); escritório sem conferência só o Ponto.
+const doEscritorio = () => escritorio(perfil?.funcao);
+const soPonto = () => doEscritorio() && !podeTriar(perfil);
+let eu = null, perfil = null, pontos = [], emRota = [], entreguesHoje = [], paradas = [], enviando = false, tarefasNovas = 0;
 const lidas = [];   // notas lidas nesta sessão do leitor
 const conferidas = {};   // nota → { conferencia: 'camera' | 'digitada', fotoNota } antes da entrega
 let modoEntrega = null;  // nota que está sendo conferida na entrega
 
 vincularLogin($('loginForm'),
-  () => signInWithEmailAndPassword(auth, paraEmail($('usuario').value), $('senha').value),
+  () => { bloqueio.confiarProximoLogin(); return signInWithEmailAndPassword(auth, paraEmail($('usuario').value), $('senha').value); },
   e => {
+    bloqueio.aoSair();
     const m = $('loginMsg');
     m.textContent = e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'Usuário ou senha incorretos.';
     m.className = 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
   });
-const sair = () => { try { localStorage.removeItem('md_equipe'); } catch (e) {} signOut(auth); };
+const avisos = notificacoesDaEquipe(auth);
+const sair = async () => {
+  bloqueio.aoSair();
+  try { localStorage.removeItem('md_equipe'); } catch (e) {}
+  // Tira o celular da lista de avisos desta pessoa antes de sair (celular compartilhado).
+  await Promise.race([avisos.sairDoAparelho(), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+  signOut(auth);
+};
+const bloqueio = criarBloqueio({ uid: () => eu?.uid || null, nome: () => perfil?.nome || '', sair: () => sair() });
+$('bloqueio').addEventListener('click', () => { void bloqueio.configurar(); });
 $('sair').addEventListener('click', sair); $('sair2').addEventListener('click', sair); $('sairDono').addEventListener('click', () => { try { localStorage.removeItem('md_dono'); } catch (e) {} signOut(auth); });
 
 let sessao = 0;
@@ -140,7 +157,8 @@ let observarPerfil;
 function limparOperacao() {
   pararTarefas?.(); pararTarefas = null; pararAvisos?.(); pararAvisos = null; ordens.limpar();
   paradas.forEach(f => f()); paradas = [];
-  eu = null; perfil = null;
+  eu = null; perfil = null; tarefasNovas = 0;
+  document.querySelector('[data-contador-tarefas]')?.remove();
   pontos = []; emRota = []; entreguesHoje = [];
   lidas.length = 0;
   for (const chave of Object.keys(conferidas)) delete conferidas[chave];
@@ -174,7 +192,11 @@ onIdTokenChanged(auth, async user => {
     eu = user;
     try { localStorage.setItem('md_equipe', '1'); } catch {}
     $('olaNome').textContent = 'Olá, ' + String(perfil.nome || '').split(' ')[0];
+    document.querySelector('nav[aria-label="Navegação da equipe"]')?.classList.toggle('hidden', soPonto());
+    document.querySelector('.tabbtn[data-tab="entregas"]')?.classList.toggle('hidden', doEscritorio());
     show('vApp'); ouvir(); rota(); icons(); ligarGps(); sincronizarFila();
+    if (!soPonto()) void avisos.renovar();
+    bloqueio.aoEntrar();
   }, semAcesso);
 });
 
@@ -185,6 +207,23 @@ function ouvir() {
     if (navigator.onLine && s.metadata?.fromCache !== true) mostrarConexao('confirmado', 'Conectado · ' + (perfil.funcao || 'Equipe'));
     rota(true);
   }, avisarConexao));
+  if (soPonto()) return;
+  // Tarefas novas: contador na aba e aviso na tela de ponto, mesmo sem abrir "Tarefas".
+  paradas.push(repoOrdens.observar(eu.uid, '', 0, lista => {
+    const novas = lista.filter(o => ['triagem', 'liberada'].includes(o.status)).length;
+    const mudou = novas !== tarefasNovas;
+    tarefasNovas = novas;
+    const aba = document.querySelector('.tabbtn[data-tab="tarefas"]');
+    if (aba) {
+      let b = aba.querySelector('[data-contador-tarefas]');
+      if (!b) { b = document.createElement('span'); b.dataset.contadorTarefas = ''; b.className = 'absolute right-[22%] top-1.5 min-w-[18px] rounded-full bg-md-red px-1 text-center text-[11px] font-bold leading-[18px] text-white'; aba.classList.add('relative'); aba.append(b); }
+      b.textContent = String(novas);
+      b.hidden = !novas;
+      b.setAttribute('aria-label', `${novas} ${novas === 1 ? 'tarefa nova' : 'tarefas novas'}`);
+    }
+    if (mudou) { if (novas && navigator.vibrate) navigator.vibrate(200); rota(true); }
+  }, () => {}));
+  if (doEscritorio()) return;   // escritório confere ordens; não bipa notas avulsas
   paradas.push(equipe.observarRegistros('entregas', eu.uid, 'status', 'rota', s => {
     emRota = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => !d.ordemId); rota(true);
   }, avisarConexao));
@@ -194,6 +233,20 @@ function ouvir() {
 }
 
 /* ---------- Telas ---------- */
+// Convite para ligar a notificação nativa (tarefa nova / ordem para conferir com o app fechado).
+function cartaoAvisos() {
+  const e = avisos.estado(eu?.uid);
+  const caixa = conteudo => `<div class="mt-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-300">${conteudo}</div>`;
+  if (e === 'desligado') return caixa(`<p class="font-bold">Receba as tarefas no celular</p>
+    <p class="mt-1">Aviso na tela do celular quando chegar ${doEscritorio() ? 'ordem para conferir' : 'tarefa nova'}, mesmo com o app fechado.</p>
+    <button type="button" id="ativarAvisos" class="mt-3 min-h-[44px] w-full rounded-xl bg-amber-500 px-4 font-bold text-white">Ativar avisos</button>`);
+  if (e === 'instalar') return caixa(`<p class="font-bold">Avisos no iPhone</p>
+    <p class="mt-1">Toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>, abra o MD Equipe pelo ícone e ative os avisos.</p>`);
+  if (e === 'negado') return caixa(`<p class="font-bold">Avisos bloqueados</p>
+    <p class="mt-1">Libere em Configurações do celular → Notificações → MD Equipe (ou no navegador).</p>`);
+  return '';
+}
+
 function telaPonto() {
   const ultimo = pontos[pontos.length - 1];
   const proximo = ultimo && ultimo.tipo === 'entrada' ? 'saida' : 'entrada';
@@ -202,6 +255,10 @@ function telaPonto() {
   return `
   <section class="p-4">
     <p class="text-sm capitalize text-slate-500">${esc(dataTxt)}</p>
+    ${soPonto() ? '' : cartaoAvisos()}
+    ${tarefasNovas && !soPonto() ? `<a href="#tarefas" class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-md-red p-4 font-bold text-white">
+      <span>${doEscritorio() ? (tarefasNovas === 1 ? '1 ordem para conferir' : `${tarefasNovas} ordens para conferir`)
+        : tarefasNovas === 1 ? 'Você tem 1 tarefa nova' : `Você tem ${tarefasNovas} tarefas novas`}</span><span aria-hidden="true">Ver</span></a>` : ''}
     <div class="mt-3 rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200">
       <p class="text-sm font-semibold text-slate-500">Próximo registro</p>
       <p class="mt-1 text-3xl font-extrabold ${ehEntrada ? 'text-emerald-700' : 'text-md-red'}">${ehEntrada ? 'Entrada' : 'Saída'}</p>
@@ -307,7 +364,8 @@ document.addEventListener('click', ev => {
 function rota(silencioso) {
   if (!eu) return;
   if (!perfil) return;
-  const r = location.hash.slice(1) || 'ponto';
+  let r = soPonto() ? 'ponto' : (location.hash.slice(1) || 'ponto');
+  if (r === 'entregas' && doEscritorio()) r = 'ponto';
   if (r === 'tarefas') {
     if (!$('tarefasAtribuidas')) {
       $('tela').innerHTML = '<section class="p-4"><h1 class="font-display text-xl font-bold">Minhas tarefas</h1><div id="avisosOperacionais" class="mt-2" aria-live="polite"></div><div id="filaOperacional" class="mt-2" aria-live="polite"></div><div id="tarefasAtribuidas"></div></section>';
@@ -488,3 +546,13 @@ async function fecharLeitor(chave) {
 }
 $('fecharLeitor').addEventListener('click', () => fecharLeitor());
 $('formChave').addEventListener('submit', async ev => { ev.preventDefault(); const v = $('chaveManual').value; if (await (leituraOrdem ? lerParaOrdem(v) : modoEntrega ? conferirNota(v, true) : somarNota(v))) $('chaveManual').value = ''; });
+
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest?.('#ativarAvisos');
+  if (!b) return;
+  b.disabled = true;
+  b.textContent = 'Ativando…';
+  const ok = await avisos.ativar();
+  if (!ok) { b.disabled = false; b.textContent = 'Não deu certo. Tentar de novo'; return; }
+  rota(true);
+});

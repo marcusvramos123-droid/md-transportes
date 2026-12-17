@@ -5,8 +5,11 @@ const agora = FieldValue.serverTimestamp;
 export const TIPOS_AVISO = ['atribuicao', 'status', 'prazo', 'atraso', 'conclusao'];
 const titulos = {
   atribuicao: 'Tarefa atribuída', status: 'Ordem atualizada', prazo: 'Prazo próximo',
-  atraso: 'Ordem em atraso', conclusao: 'Ordem concluída'
+  atraso: 'Ordem em atraso', conclusao: 'Ordem concluída',
+  triagem: 'Nova ordem para conferir', aprovacao: 'Ordem conferida · aguardando aprovação',
+  devolucao: 'Ordem devolvida para conferência'
 };
+const ABERTAS = ['triagem', 'aprovacao', 'liberada', 'em_execucao'];
 const hash = value => createHash('sha256').update(value).digest('hex');
 const etiqueta = id => 'MD-' + id.slice(-6).toUpperCase();
 const caixa = (uid, id) => `avisosEquipe/${uid}/ordens/${id}`;
@@ -27,7 +30,10 @@ export function registrarAvisoOrdem(tx, db, id, antes, depois, acao) {
   if (antes?.responsavelUid && antes.responsavelUid !== depois.responsavelUid) {
     tx.delete(db.doc(caixa(antes.responsavelUid, id)));
   }
-  const tipo = acao === 'atribuir' ? 'atribuicao'
+  const tipo = acao === 'atribuir' || acao === 'liberar' ? 'atribuicao'
+    : acao === 'aprovar' && depois.responsavelUid ? 'triagem'
+    : acao === 'enviar' ? 'aprovacao'
+    : acao === 'devolver' ? 'devolucao'
     : depois.status === 'concluida' && antes?.status !== depois.status ? 'conclusao'
     : antes?.status !== depois.status || acao === 'reagendar' ? 'status' : null;
   if (tipo) escrever(tx, db, id, depois, tipo, `${id}/revisao/${depois.rev}`);
@@ -37,7 +43,7 @@ const horario = ms => new Date(ms - 4 * 3600000).toISOString().slice(0, 16);
 
 export async function avaliarPrazos(db, ms = Date.now()) {
   const recentes = await db.collection('ordens')
-    .where('status', 'in', ['pendente', 'atribuida', 'em_execucao'])
+    .where('status', 'in', ABERTAS)
     .where('prazo', '>=', horario(ms - 7 * 86400000))
     .where('prazo', '<=', horario(ms + 3600000)).orderBy('prazo', 'desc').limit(50).get();
   let criados = 0;
@@ -45,7 +51,7 @@ export async function avaliarPrazos(db, ms = Date.now()) {
   for (const item of recentes.docs) {
     const criado = await db.runTransaction(async tx => {
       const ordem = (await tx.get(item.ref)).data();
-      if (!ordem || !['pendente', 'atribuida', 'em_execucao'].includes(ordem.status)) return false;
+      if (!ordem || !ABERTAS.includes(ordem.status)) return false;
       const vencimento = Date.parse(ordem.prazo + ':00-04:00');
       if (!Number.isFinite(vencimento) || vencimento > ms + 3600000 || vencimento < ms - 7 * 86400000) return false;
       const tipo = vencimento <= ms ? 'atraso' : 'prazo';

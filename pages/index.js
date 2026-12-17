@@ -4,6 +4,7 @@ import { iniciarPaginaPublica } from '../services/publico.js';
 import { renderizarIcones as icons } from '../components/icons.js';
 import { CATALOGO } from '../services/catalogo.js';
 import { escaparHTML as esc } from '../utils/dom.js';
+import { instalarRolagem } from '../components/rolagem.js';
 {
   const WA = CONFIG_PADRAO.whatsapp;
 
@@ -38,6 +39,7 @@ import { escaparHTML as esc } from '../utils/dom.js';
 
   /* ---------- Ícones Lucide ---------- */
   try { icons(); } catch (e) {}
+  instalarRolagem();
 
   /* ---------- Header: fundo ao rolar ---------- */
   const header = document.getElementById('header');

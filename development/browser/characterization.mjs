@@ -166,6 +166,8 @@ test('App preserva catálogo, mensagens do formulário, protocolo e histórico',
   await page.locator('#wizErro').waitFor({ state: 'visible' });
   await page.locator('#f_origem').fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   await page.locator('#f_nome').fill('Cliente sintético');
   await page.locator('#f_whats').fill('92900000000');
@@ -245,6 +247,8 @@ test('App usa WhatsApp quando o Firestore recusa a gravação', async t => {
   await page.evaluate(() => { mdFixture.denyWrite = true; });
   await page.locator('#f_origem').fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   await page.locator('#f_nome').fill('Cliente sintético');
   await page.locator('#f_whats').fill('92900000000');
@@ -359,16 +363,17 @@ test('Cliente recupera a cotação por link privado em outro contexto', async t 
   assert.deepEqual(consultas, [{ protocolo, token }]);
 });
 
-test('Admin aprova cotação e atribui ordem pelo controle compartilhado', async t => {
+test('Admin cria a ordem para conferência e, na urgência, libera direto ao motorista', async t => {
   const { page, open, apis } = await scenario(t, 'admin');
   const chamadas = [];
   apis.set('/api/ordens', async route => {
     const dados = route.request().postDataJSON();
     chamadas.push(dados);
     await page.evaluate(d => {
-      if (d.acao === 'aprovar') mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'pendente', prazo: d.prazo,
-        modo: d.modo, meta: d.meta, entregues: 0, coletadas: 0, rev: 1 };
-      if (d.acao === 'atribuir') Object.assign(mdFixture.ordem, { status: 'atribuida', responsavelUid: d.uid, responsavelNome: 'Pessoa Sintética', rev: 2 });
+      if (d.acao === 'aprovar') mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'triagem', prazo: d.prazo,
+        modo: d.modo, meta: d.meta, entregues: 0, coletadas: 0, rev: 1, responsavelUid: null, responsavelNome: '' };
+      if (d.acao === 'liberar') Object.assign(mdFixture.ordem, { status: 'liberada', responsavelUid: d.uid,
+        responsavelNome: 'Pessoa Sintética', motoristaNome: 'Pessoa Sintética', override: true, overrideMotivo: d.motivo, rev: 2 });
     }, dados);
     await route.fulfill({ json: { ok: true } });
   });
@@ -378,12 +383,17 @@ test('Admin aprova cotação e atribui ordem pelo controle compartilhado', async
   await page.getByRole('button', { name: 'Aprovar e criar ordem' }).click();
   const janela = page.getByRole('dialog');
   await janela.getByLabel('Prazo em Manaus').fill('2030-06-15T09:30');
-  await janela.getByRole('button', { name: 'Confirmar aprovação e criar ordem' }).click();
-  await janela.getByLabel('Funcionário ativo').selectOption('fixture-uid');
-  await janela.getByRole('button', { name: 'Atribuir', exact: true }).click();
-  await janela.getByText('Responsável: Pessoa Sintética').waitFor();
-  assert.deepEqual(chamadas.map(d => d.acao), ['aprovar', 'atribuir']);
+  await janela.getByRole('button', { name: 'Criar ordem e enviar para conferência' }).click();
+  await janela.getByText(/Ninguém do escritório com conferência ligada/).waitFor();
+  await janela.getByText('Liberar direto (urgência, pula a conferência)').click();
+  await janela.getByLabel('Quem executa (motorista / ajudante)').selectOption('fixture-uid');
+  await janela.getByLabel('Motivo da urgência (fica no histórico)').fill('Cliente pediu para hoje');
+  await janela.getByRole('button', { name: 'Liberar agora' }).click();
+  await janela.getByText('Com: Pessoa Sintética').waitFor();
+  assert.deepEqual(chamadas.map(d => d.acao), ['aprovar', 'liberar']);
   assert.equal(chamadas[1].rev, 1);
+  assert.equal(chamadas[1].uid, 'fixture-uid');
+  assert.equal(chamadas[1].motivo, 'Cliente pediu para hoje');
 });
 
 test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da ordem', async t => {
@@ -410,7 +420,7 @@ test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da 
   });
   await open('/equipe.html');
   await page.evaluate(() => {
-    mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'atribuida', prazo: '2030-06-15T09:30',
+    mdFixture.ordem = { servico: 'Coleta e Entrega', status: 'liberada', prazo: '2030-06-15T09:30',
       modo: 'entregas', meta: 1, entregues: 0, coletadas: 0, responsavelUid: 'fixture-uid', rev: 2 };
   });
   await login(page, '#usuario');
@@ -435,37 +445,44 @@ test('Equipe inicia a tarefa, vincula nota e envia comprovante pelo controle da 
   assert.equal(comandos[2].chave, chave);
 });
 
-test('Gestão mostra composição e registra revisão com confirmação administrativa', async t => {
+test('Gestão sugere orçamento pela tabela da MD e registra revisão com confirmação administrativa', async t => {
+  const { TABELA_MD_PADRAO } = await import('../../utils/tarifario-md.js');
   const { page, open, apis } = await scenario(t, 'admin');
   const comandos = [];
   let estimativa;
   apis.set('/api/orcamentos', async route => {
     const dados = route.request().postDataJSON();
     comandos.push(dados);
+    if (dados.acao === 'ler-md') return route.fulfill({ json: { versao: 0, tabela: TABELA_MD_PADRAO } });
     if (dados.acao === 'historico') {
-      return route.fulfill({ json: { vigente: null, registros: estimativa ? [estimativa] : [] } });
+      return route.fulfill({ json: { vigente: null, registros: estimativa ? [estimativa] : [],
+        proposta: { servico: 'Coleta e Entrega', detalhes: { 'Peso aproximado': 'Até 50 kg' } } } });
     }
-    if (dados.acao === 'estimar') {
-      estimativa = { id: dados.estimativa, versao: 1, estado: 'estimada',
-        composicao: { total: 125, complementoMinimo: 25, parcelas: { base: 100 } } };
+    if (dados.acao === 'estimar-md') {
+      estimativa = { id: dados.estimativa, modelo: 'md', versao: 0, estado: 'estimada',
+        composicao: { total: 11200, linhas: [{ rotulo: 'Taxa mínima (até 10 kg)', valor: 8000 }, { rotulo: 'Excedente', valor: 3200 }] } };
       return route.fulfill({ json: estimativa });
     }
-    return route.fulfill({ json: { total: 201 } });
+    return route.fulfill({ json: { total: 12000 } });
   });
   await open('/gestao.html#p-AbCdEf1234567890AbCd');
   await login(page);
   await page.getByRole('button', { name: 'Calcular orçamento' }).click();
-  const dialogo = page.getByRole('dialog', { name: 'Estimativa e revisão' });
-  await dialogo.getByText('Ainda não há estimativas.').waitFor();
-  await dialogo.getByRole('button', { name: 'Gerar estimativa' }).click();
-  await dialogo.getByRole('heading', { name: /Tabela v1.*1,25/ }).waitFor();
+  const dialogo = page.getByRole('dialog', { name: 'Orçamento sugerido' });
+  await dialogo.getByText(/112,00/).first().waitFor();
+  assert.equal(await dialogo.getByLabel('Peso (kg)').inputValue(), '50');
+  await dialogo.getByRole('button', { name: 'Registrar este orçamento' }).click();
+  await dialogo.getByRole('heading', { name: /Estimativa registrada.*112,00/ }).waitFor();
+  const estimar = comandos.find(d => d.acao === 'estimar-md');
+  assert.equal(estimar.dados.modalidade, 'distribuicao');
+  assert.equal(estimar.dados.peso, '50');
   assert.equal(comandos.some(d => d.acao === 'aprovar'), false);
-  await dialogo.getByLabel('Valor manual (opcional, R$)').fill('2,01');
-  await dialogo.getByLabel('Justificativa do ajuste').fill('Ajuste da fixture');
-  await dialogo.getByRole('button', { name: 'Aprovar valor' }).click();
-  await dialogo.getByText(/Valor aprovado:.*2,01/).waitFor();
+  await dialogo.getByLabel('Ajustar valor (opcional, R$)').fill('120,00');
+  await dialogo.getByLabel('Motivo do ajuste').fill('Ajuste da fixture');
+  await dialogo.getByRole('button', { name: /^Aprovar R\$\s?120,00/ }).click();
+  await dialogo.getByText(/Preço confirmado:.*120,00/).waitFor();
   const aprovar = comandos.find(d => d.acao === 'aprovar');
-  assert.equal(aprovar.valorManual, '2,01');
+  assert.equal(aprovar.valorManual, '120,00');
   assert.equal(aprovar.motivo, 'Ajuste da fixture');
   assert.equal(aprovar.estimativa, estimativa.id);
 });
@@ -487,8 +504,29 @@ test('Atalho preserva a rota da PWA e o formulário associa erro e campo obrigat
   assert.ok(await origem.evaluate(el => el.required && el === document.activeElement));
   await origem.fill('Origem sintética');
   await page.locator('#f_destino').fill('Destino sintético');
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_pesokg').fill('35');
   await page.locator('#btnAvancar').click();
   assert.ok(await page.locator('#passoTxt').evaluate(el => el === document.activeElement));
+});
+
+test('Cotação de coleta: carro dedicado pede veículo e medidas; distribuição não', async t => {
+  const { page, open } = await scenario(t);
+  await open('/app.html#c-coleta');
+  await page.locator('#f_origem').fill('Origem sintética');
+  assert.equal(await page.locator('#f_veiculo').count(), 0);
+  await page.locator('[data-chip="transporte"][data-v^="Carro dedicado"]').click();
+  await page.locator('#f_veiculo').waitFor();
+  assert.equal(await page.locator('#f_origem').inputValue(), 'Origem sintética');
+  assert.equal(await page.locator('#f_medidas').count(), 1);
+  assert.equal(await page.locator('#f_horario').count(), 1);
+  await page.locator('#btnAvancar').click();
+  const erro = await page.locator('#wizErro').textContent();
+  assert.match(erro, /Veículo/);
+  assert.match(erro, /Medidas da mercadoria/);
+  await page.locator('[data-chip="transporte"][data-v^="Distribuição"]').click();
+  await page.locator('#f_veiculo').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#f_medidas').count(), 0);
 });
 
 test('Admin alterna abas pelo teclado e devolve foco ao fechar ordens', async t => {
@@ -550,7 +588,7 @@ if (process.env.MD_UI_CAPTURES) {
       const { page, open, apis } = await scenario(t, perfil);
       if (nome === 'rastreio') apis.set('/api/acompanhar', route => route.fulfill({ json: {
         protocolo: 'MD-90ABCD', servico: 'Coleta e Entrega', status: 'em_execucao', progresso: { entregues: 1, total: 3 },
-        etapas: ['nova', 'pendente', 'atribuida', 'em_execucao'].map(status => ({ status, data: null }))
+        etapas: ['nova', 'triagem', 'liberada', 'em_execucao'].map(status => ({ status, data: null }))
       } }));
       const medidas = [];
       for (const width of [360, 390, 768, 1024, 1440, 1920]) {
@@ -558,7 +596,7 @@ if (process.env.MD_UI_CAPTURES) {
         await open(caminho);
         if (nome === 'equipe') await page.evaluate(() => {
           mdFixture.ordem = {
-            servico: 'Coleta e Entrega', status: 'atribuida', modo: 'entregas',
+            servico: 'Coleta e Entrega', status: 'liberada', modo: 'entregas',
             meta: 2, entregues: 0, rev: 2, responsavelUid: 'fixture-uid',
             responsavelNome: 'Pessoa Sintética', prazo: '2026-12-07T16:00'
           };

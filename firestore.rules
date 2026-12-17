@@ -61,7 +61,8 @@ service cloud.firestore {
     function atualizacaoCotacao() {
       let d = request.resource.data;
       let campos = d.diff(resource.data).affectedKeys();
-      return (!('ordemId' in resource.data) || campos.hasOnly(['notas','posVenda']))
+      // Com ordem vinculada, a etapa é do servidor; o dono ainda ajusta anotações, pós-venda e o valor cobrado.
+      return (!('ordemId' in resource.data) || campos.hasOnly(['notas','posVenda','valor']))
         && campos.hasOnly(['status','notas','valor','agendadoPara','equipe','posVenda','etapaEm'])
         && (campos.hasAny(['status'])
           ? transicao(resource.data.get('status', 'nova'), d.status)

@@ -13,7 +13,7 @@ npm run browser:setup
 npm run dev:serve
 ```
 
-Abra `http://127.0.0.1:4173/`. Use `/app.html` para cotações, `/gestao.html` ou `/admin.html` para Gestão e `/equipe.html` para tarefas. A sessão de Gestão usa `gestor@example.test`. A Equipe usa `motorista`. Ambos usam a senha sintética `senha-demo-local-4173`. O servidor cria as contas nos emuladores ao iniciar. Use Ctrl+C para encerrar. Cada nova sessão do launcher começa com dados descartáveis.
+Abra `http://127.0.0.1:4173/`. Use `/app.html` para cotações, `/gestao.html` ou `/admin.html` para Gestão e `/equipe.html` para tarefas. A sessão de Gestão usa `gestor@example.test`. A Equipe usa `motorista` (executa) ou `escritorio` (confere as ordens antes da aprovação). Todos usam a senha sintética `senha-demo-local-4173`. O servidor cria as contas nos emuladores ao iniciar. Use Ctrl+C para encerrar. Cada nova sessão do launcher começa com dados descartáveis.
 
 O servidor fornece o SDK verificado, APIs locais e simuladores de contato. Analytics, atestação externa, geocodificação, envio de mensagens, Web Push real, QR externo e links de lojas ficam desativados na cópia. O rastreio usa atestado sintético somente no servidor local. As páginas têm CSP local, e o service worker DEV usa cache próprio. Escolha arquivos e use câmera e localização somente com dados de teste. Para evitar conflito de portas, encerre o servidor antes de executar suites que iniciam emuladores.
 

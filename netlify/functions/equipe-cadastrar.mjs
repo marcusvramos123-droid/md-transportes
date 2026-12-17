@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { corpoJson, handler, HttpError, metodo, resposta, servicos, validarOrigem, verificarDono } from './_comum.mjs';
 
-const funcoes = new Set(['Motorista', 'Ajudante', 'Escritório', 'Outro']);
+const funcoes = new Set([
+  'Motorista de carro leve', 'Motorista de caminhão truck', 'Ajudante',
+  'Auxiliar administrativo', 'Assistente administrativo',
+  // Nomes antigos continuam aceitos para não quebrar cadastros e telas já abertas.
+  'Motorista', 'Escritório', 'Outro'
+]);
 
 function validarCadastro(body) {
   const { usuario, senha, funcao, operacao } = body;
@@ -36,10 +41,10 @@ async function contaDesativada(auth, uid, email, senha) {
   return user;
 }
 
-export async function cadastrar({ db, auth }, body) {
+export async function cadastrar({ db, auth, equipeDominio = '@equipe.example.test' }, body) {
   const { usuario, nome, funcao, operacao, senha } = validarCadastro(body);
   const uid = 'md-equipe-' + createHash('sha256').update(usuario).digest('hex');
-  const email = usuario + '@equipe.example.test';
+  const email = usuario + equipeDominio;
   const ref = db.doc(`_equipeCadastro/${uid}`);
   const perfil = db.doc(`equipe/${uid}`);
   const estado = await db.runTransaction(async tx => {

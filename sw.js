@@ -1,18 +1,18 @@
 // Service worker do app MD Transportes: abre rápido e funciona mesmo com internet fraca.
 // Ao publicar uma nova versão do app, aumente o número da VERSAO para atualizar nos celulares.
-const VERSAO = 'md-app-dev-v27';
+const VERSAO = 'md-app-dev-v44';
 const ARQUIVOS = [
   'app.html', 'gestao.html', 'equipe.html', 'firebase-config.js', 'analytics.js', 'atualizar.js', 'operacao.js',
   'manifest.webmanifest', 'manifest-gestao.webmanifest', 'manifest-equipe.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo-compass.svg',
   'icons/logo-md.png', 'icons/gestao-192.png', 'icons/gestao-apple-touch.png',
-  'icons/equipe-192.png', 'icons/equipe-apple-touch.png', 'vendor/lucide-0.460.0.min.js',
+  'icons/equipe-192.png', 'icons/equipe-apple-touch.png', 'vendor/lucide-0.460.0.min.js', 'vendor/html5-qrcode-2.3.8.min.js',
   'styles/tailwind.css', 'styles/design.css', 'styles/app.css', 'styles/gestao.css', 'styles/equipe.css',
   'pages/app-redirect.js', 'pages/app.js', 'pages/gestao.js', 'pages/equipe.js',
-  'components/icons.js', 'components/login.js', 'components/ordens.js', 'components/automacao.js',
+  'components/icons.js', 'components/login.js', 'components/ordens.js', 'components/automacao.js', 'components/bloqueio.js', 'components/rolagem.js',
   'services/acompanhamento.js', 'services/ordens.js', 'services/fila-entregas.js', 'services/catalogo.js', 'services/catalogo-app.js', 'services/configuracao.js', 'services/cotacoes.js',
   'services/equipe.js', 'services/firebase.js', 'services/notificacoes.js', 'services/publico.js',
-  'utils/orcamento.js', 'utils/dom.js', 'utils/format.js', 'utils/nota.js', 'utils/storage.js'
+  'utils/orcamento.js', 'utils/tarifario-md.js', 'utils/papeis.js', 'utils/dom.js', 'utils/format.js', 'utils/nota.js', 'utils/storage.js'
 ];
 
 self.addEventListener('install', e => {
@@ -58,20 +58,24 @@ self.addEventListener('push', e => {
   if (typeof d?.tag !== 'string' || !/^[a-zA-Z0-9]{20}$/.test(d.tag) ||
       typeof d.titulo !== 'string' || d.titulo.length > 64 ||
       typeof d.corpo !== 'string' || d.corpo.length > 100) return;
+  // MD Equipe: tarefa nova / ordem para conferir (abre as tarefas). Demais: Gestão (abre o pedido).
+  const equipe = d.app === 'equipe';
   e.waitUntil(self.registration.showNotification(d.titulo, {
-    body: d.corpo, tag: d.tag, renotify: false,
-    icon: 'icons/gestao-192.png', badge: 'icons/gestao-192.png', vibrate: [200, 100, 200],
-    data: { url: `gestao.html#p-${d.tag}` }
+    body: d.corpo, tag: (equipe ? 'equipe-' : '') + d.tag, renotify: equipe,
+    icon: equipe ? 'icons/equipe-192.png' : 'icons/gestao-192.png', badge: equipe ? 'icons/equipe-192.png' : 'icons/gestao-192.png',
+    vibrate: [200, 100, 200],
+    data: { url: equipe ? 'equipe.html#tarefas' : `gestao.html#p-${d.tag}` }
   }).then(() => self.navigator?.setAppBadge?.().catch(() => {})));
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const route = e.notification.data?.url;
-  const dest = typeof route === 'string' && /^gestao\.html#p-[A-Za-z0-9]{20}$/.test(route) ? route : 'gestao.html';
+  const equipe = route === 'equipe.html#tarefas';
+  const dest = equipe || (typeof route === 'string' && /^gestao\.html#p-[A-Za-z0-9]{20}$/.test(route)) ? route : 'gestao.html';
   const url = new URL(dest, self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(lista => {
-    const aberto = lista.find(c => c.url.includes('gestao.html'));
+    const aberto = lista.find(c => c.url.includes(equipe ? 'equipe.html' : 'gestao.html'));
     if (aberto) { aberto.navigate(url); return aberto.focus(); }
     return self.clients.openWindow(url);
   }));
