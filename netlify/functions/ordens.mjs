@@ -4,10 +4,11 @@ import { chavesPush, corpoJson, handler, metodo, resposta, servicos, validarOrig
 import { administrativa, operarOrdem } from './_ordens.mjs';
 import { enviarParaAdmins, enviarParaEquipe } from './_push.mjs';
 
+// Aviso de ordem vale por 24 h: celular desligado ou sem sinal recebe quando voltar.
 async function prepararEnvio() {
   const { subject, publicKey, privateKey } = await chavesPush();
   return (sub, payload) => webpush.sendNotification(sub, payload, {
-    TTL: 3600, timeout: 5000, vapidDetails: { subject, publicKey, privateKey }
+    TTL: 86400, timeout: 5000, vapidDetails: { subject, publicKey, privateKey }
   });
 }
 
